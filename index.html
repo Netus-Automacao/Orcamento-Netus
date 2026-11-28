@@ -77,7 +77,7 @@ ul{margin:4px 0;padding-left:20px}
 <h2>2. Gravar a visita</h2>
 <button id="rec"><i></i><span>Iniciar gravação</span></button>
 <p class="st" id="rst">A transcrição aparece abaixo enquanto vocês conversam. A tela fica ligada durante a gravação.</p>
-<div id="interim"></div>
+<div id="interim"></div><div id="dbg" class="st" style="font-size:12px;font-family:monospace;white-space:pre-wrap"></div>
 <label>Transcrição (pode editar)</label><textarea id="tx" placeholder="O que o cliente for falando aparece aqui…"></textarea>
 <div class="btns"><button class="y" id="gen">Gerar orçamento</button><button class="g" id="clr">Limpar transcrição</button></div>
 </section>
@@ -208,19 +208,20 @@ const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,errN=0,lastErr='',on=false,wake=null,t0=0,tick=null;
 $('tx').value=ls.get('netus_tx','');
 const saveTx=()=>ls.set('netus_tx',$('tx').value);$('tx').addEventListener('input',saveTx);
-function startSR(){rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
-  rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+const LOG=[];function lg(m){LOG.push(new Date().toLocaleTimeString('pt-BR')+' '+m);if(LOG.length>8)LOG.shift();$('dbg').textContent='Diagnóstico:\n'+LOG.join('\n')}
+function startSR(){rec=new SR();['start','audiostart','soundstart','speechstart','speechend','nomatch'].forEach(ev=>rec.addEventListener(ev,()=>lg(ev)));rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
+  rec.onresult=e=>{lg('resultado: '+e.results[e.results.length-1][0].transcript.slice(0,30));let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
     if(r.isFinal){const s=r[0].transcript.trim();if(s){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+s.charAt(0).toUpperCase()+s.slice(1)+'.';saveTx();$('tx').scrollTop=1e9}}else it+=r[0].transcript}
     $('interim').textContent=it};
   rec.onstart=()=>{$('rst').textContent='🎙 Ouvindo… fale normalmente.';errN=0};
-  rec.onerror=e=>{lastErr=e.error;
+  rec.onerror=e=>{lastErr=e.error;lg('ERRO: '+e.error+(e.message?' '+e.message:''));
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){stop();$('rst').innerHTML='<b style="color:#d63a3a">Microfone bloqueado.</b> Toque no cadeado ao lado do endereço → Permissões → Microfone → Permitir, e recarregue a página.';return}
     if(e.error==='network')$('rst').textContent='Sem internet: a transcrição do Chrome precisa de conexão. Tentando de novo…';
     else if(e.error==='audio-capture')$('rst').textContent='Outro app está usando o microfone. Feche-o (WhatsApp, gravador) e tente de novo.';
     else if(e.error!=='no-speech'&&e.error!=='aborted')$('rst').textContent='Erro na transcrição ('+e.error+'). Tentando de novo…'};
-  rec.onend=()=>{if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
+  rec.onend=()=>{lg('end');if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
   try{rec.start()}catch(e){$('rst').textContent='Não consegui iniciar o microfone ('+e.message+').'}}
-async function start(){
+async function start(){lg('botão gravar · '+(navigator.userAgent.match(/(SamsungBrowser|EdgA|OPR|Firefox|Chrome)\/[\d]+/)||['?'])[0]+' · SR '+(SR?'ok':'ausente'));
   if(!window.isSecureContext||location.protocol==='file:'){$('rst').innerHTML='<b style="color:#d63a3a">O microfone só funciona com o app aberto por um link https (ex.: GitHub Pages) no Chrome.</b> Aberto como arquivo ou dentro de outro app, o navegador bloqueia a gravação.';return}
   if(!SR){$('rst').innerHTML='<b style="color:#d63a3a">Este navegador não tem transcrição de voz.</b> Abra o link no Google Chrome do Android.';return}
   $('rst').textContent='Iniciando o microfone…';
