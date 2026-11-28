@@ -82,6 +82,7 @@ ul{margin:4px 0;padding-left:20px}
 <input id="gkey" type="password" placeholder="gsk_..." autocomplete="off"><div class="btns"><button class="y" id="gsave">Salvar chave</button><button class="g" id="gdel">Remover</button></div><p class="st" id="gst"></p></details>
 <div id="interim"></div><div id="dbg" class="st" style="font-size:12px;font-family:monospace;white-space:pre-wrap"></div>
 <label>Transcrição (pode editar)</label><textarea id="tx" placeholder="O que o cliente for falando aparece aqui…"></textarea>
+<label>Tipo de serviço</label><select id="modo"><option value="auto">Detectar pela fala</option><option value="cabo">Só passagem de cabos (cobrar por ponto)</option><option value="inst">Instalação completa (com peças)</option></select>
 <div class="btns"><button class="y" id="gen">Gerar orçamento</button><button class="g" id="clr">Limpar transcrição</button></div>
 </section>
 
@@ -144,6 +145,8 @@ const CAT=[
 ['fechadura','Fechadura digital/biométrica (sobrepor)',275,/fechadura|tranca/,'Fechadura digital com biometria e app','Furadeira, serra copo, formão','R$ 440 se embutir/ajustar porta'],
 ['escada','Escada inteligente (até 10 degraus)',440,/escada/,'Kit escada: sensores + iluminação por degrau + controlador','Furadeira, passa-fio','R$ 44/degrau acima de 10 — confirmar nº de degraus'],
 ['rede','Ponto de rede (passar cabo e crimpar)',132,/cabos? de rede|ponto de rede|rj ?45/,'Cabo de rede Cat6 + conectores RJ45/tomada de rede','Alicate de crimpar, testador de cabo, passa-fio','Confirmar eletroduto livre'],
+['trocafio','Troca de fiação (por ponto)',150,/troc\w* (d[ae] |a |os |o )?(fia[cç][aã]o|fios?|cabos?)(?! de rede)/,'Cabo/fio novo (bitola conforme o circuito)','Passa-fio, guia','R$ 150–250 conforme o ponto'],
+['cabo','Passagem de cabo/fio em eletroduto (por ponto)',100,/(pass[aeo]\w*|pux[ae]\w*|enfi[ae]\w*)( d[eo]s?| o| os| a| as| um| uns| mais)?( \S+)? (cabos?|fios?|fia[cç][aã]o)(?! de rede)/,'Cabo/fio (bitola conforme o circuito)','Passa-fio, guia, lubrificante para cabos','R$ 100–150/ponto conforme distância'],
 ['mesh','Roteador/mesh (instalar e configurar)',132,/roteador|repetidor|\bmesh\b|\bhub\b/,'Roteador ou kit mesh','',''],
 ['chuveiro','Troca de chuveiro',120,/chuveiro/,'Chuveiro','',''],
 ['tom220','Tomada 220 V (ponto novo)',300,null,'Tomada 220 V, fio, caixa e eletroduto','Furadeira, passa-fio','Confirmar se precisa circuito novo'],
@@ -167,15 +170,19 @@ const CAT=[
 ['quadro','Revisão de quadro',250,/quadro/,'','',''],
 ['cooktop','Ponto forno/cooktop',400,/cooktop|forno el[eé]trico/,'Cabo, disjuntor e tomada adequados','',''],
 ['defeito','Defeito / curto (diagnóstico)',200,/curto|n[aã]o funciona|parou de funcionar|desarma/,'','','Valor inicial'],
+['cabo_pt','Passagem de cabo (por ponto)',100,null,'Cabo/fio (bitola conforme o circuito)','Passa-fio, guia, lubrificante para cabos','R$ 100–150/ponto conforme distância'],
+['hora','Hora técnica',120,/hora t[eé]cnica/,'','',''],
+['hora_esp','Hora especializada',150,null,'','',''],
 ['alexa','Configuração da Alexa (rotinas e cenas)',110,null,'Alexa (se o cliente não tiver)','',''],
 ];
 const BYID=Object.fromEntries(CAT.map(c=>[c[0],c]));
+const PONTO={tomada:'tomada',tomada_n:'tomada',tom220:'tomada 220 V',tecla:'tecla/interruptor',interr:'interruptor',paralelo:'interruptor paralelo',intermed:'interruptor intermediário',int_smart:'interruptor inteligente',lamp_c:'iluminação',lamp:'iluminação',lamp_rgb:'iluminação',plafon:'iluminação',spots:'spots',pendente:'pendente',lustre:'lustre',abajur:'luminária',sensor:'sensor',ventilador:'ventilador',dimmer:'iluminação/dimmer'};
 const AUTO=new Set(['lamp_rgb','lamp','fita','dimmer','int_smart','ir_ar','tv','eletro','portao','fechadura','escada','mesh']);
 const NUM={um:1,uma:1,dois:2,duas:2,'três':3,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10};
 const ROOMS=['quarto de casal','quarto','sala','cozinha','banheiro','garagem','churrasqueira','lavanderia','varanda','escritório','corredor','entrada','quintal','área'];
 function qtyBefore(t,pos){const s=t.slice(Math.max(0,pos-22),pos);const m=[...s.matchAll(/\b(\d+|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\b(?!\s*(a\b|amp|v\b|volts?|w\b|watts?|mm|metros?|m\b))/g)].filter(x=>!['110','127','220'].includes(x[1])).pop();if(!m)return 1;const v=m[1];return /^\d+$/.test(v)?Math.min(+v,50):NUM[v]||1}
 function roomAt(t,pos){let best='',bp=-1;for(const r of ROOMS){const i=t.lastIndexOf(r,pos);if(i>bp&&i>pos-220){bp=i;best=r}}return best}
-function parse(raw){
+function parse(raw,mode='auto'){
   const t=' '+raw.toLowerCase().replace(/\s+/g,' ')+' ';
   const used=[];const hits=[];
   const free=(a,b)=>!used.some(([x,y])=>a<y&&b>x);
@@ -192,15 +199,20 @@ function parse(raw){
         if(/220/.test(ctx)){const n220=q>1&&/uma? (vai ser |de )?220/.test(ctx)?1:q;
           if(n220<q)hits.push({id:novo?'tomada_n':'tomada',q:q-n220,pos:a});hits.push({id:'tom220',q:n220,pos:a});continue}
         id=novo?'tomada_n':'tomada'}
+      if(id==='cabo'||id==='trocafio'){const pm=t.slice(a,a+70).match(/\b(\d+|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\s+pontos?/);if(pm)q=/^\d+$/.test(pm[1])?+pm[1]:NUM[pm[1]]||q}
       if(id==='escada'&&!/intelig|acend|luz|degrau|sensor|pis/.test(ctx+pre))continue;
       hits.push({id,q,pos:a})}}
+  const CABO=w=>/pass[aeo]|passagem|pux[ae]|enfi[ae]/.test(w)&&/cabo|fio|fia[cç]/.test(w);
+  for(const h of hits){if(!PONTO[h.id])continue;const w=t.slice(Math.max(0,h.pos-120),h.pos+60);
+    h.cabo=mode==='cabo'||(mode==='auto'&&CABO(w)&&!/instal\w* (a |as |o |os )?(tomada|tecla|interruptor|lumin)/.test(w))}
+  for(const h of hits)if(h.id==='cabo'&&hits.some(x=>x.cabo&&Math.abs(x.pos-h.pos)<220))h.drop=true;
   const out=[];
-  for(const h of hits.sort((a,b)=>a.pos-b.pos)){const room=roomAt(t,h.pos);
-    const prev=out.find(o=>o.id===h.id&&o.room===room&&h.pos-o.pos<160);
+  for(const h of hits.sort((a,b)=>a.pos-b.pos)){if(h.drop)continue;const room=roomAt(t,h.pos);
+    const prev=out.find(o=>o.id===h.id&&!!o.cabo===!!h.cabo&&o.room===room&&h.pos-o.pos<160);
     if(prev){prev.q=Math.max(prev.q,h.q);continue}
-    out.push({id:h.id,q:h.q,room,pos:h.pos})}
-  if(out.some(o=>AUTO.has(o.id)))out.push({id:'alexa',q:1,room:''});
-  return out.map(o=>{const c=BYID[o.id];return{id:o.id,nome:c[1]+(o.room?' — '+o.room:''),q:o.q,v:c[2],flag:c[6]}});
+    out.push({id:h.id,q:h.q,room,pos:h.pos,cabo:h.cabo})}
+  if(out.some(o=>AUTO.has(o.id)&&!o.cabo))out.push({id:'alexa',q:1,room:''});
+  return out.map(o=>{if(o.cabo){const c=BYID.cabo_pt;return{id:'cabo_pt',nome:'Passagem de cabo — ponto de '+PONTO[o.id]+(o.room?' — '+o.room:''),q:o.q,v:o.id==='tom220'?150:100,flag:c[6]}}const c=BYID[o.id];return{id:o.id,nome:c[1]+(o.room?' — '+o.room:''),q:o.q,v:c[2],flag:c[6]}});
 }
 </script>
 <script>
@@ -278,7 +290,7 @@ function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textCon
 $('addsel').innerHTML=CAT.map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
 let pendGen=false;
-$('gen').onclick=()=>{if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
+$('gen').onclick=()=>{if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value,$('modo').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
 const rnd=v=>$('rnd').checked?Math.ceil(v/5)*5:v;
 function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const lab=sub>0?Math.max(sub,100):0;
   const up=+$('urg').value||0;const urg=lab*up/100;const d=$('desl').value==='x'?(+$('deslx').value||0):+$('desl').value;
@@ -292,6 +304,7 @@ function lists(){const mat=new Map(),fer=new Set(BASE_TOOLS);for(const i of item
 $('items').addEventListener('input',e=>{const k=e.target.dataset.k;if(k==null)return;const f=e.target.dataset.f;items[k][f]=f==='nome'?e.target.value:+e.target.value;totals();if(f==='q')lists()});
 $('items').addEventListener('click',e=>{const k=e.target.dataset.del;if(k!=null){items.splice(k,1);render()}});
 ['urg','abat','rnd','deslx'].forEach(id=>$(id).addEventListener('input',totals));
+$('modo').onchange=()=>{if($('tx').value.trim()&&items.length)$('gen').click()};
 $('desl').onchange=()=>{$('deslx').style.display=$('desl').value==='x'?'block':'none';totals()};
 
 // ---- assinaturas ----
