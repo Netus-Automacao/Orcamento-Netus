@@ -50,6 +50,7 @@ ul{margin:4px 0;padding-left:20px}
 .grid button{padding:0;min-height:42px;font-size:15px;background:#f1f3f8;color:var(--ink)}
 .grid button.we{background:#fff1cf;font-weight:800}.grid button:disabled{opacity:.3}
 .grid button.sel,.chips button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+.dl{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #e3e8f2}.dl b{flex:1;font-size:14px}.dl select{width:auto;padding:6px}
 .x{background:none;color:var(--red);padding:4px 8px;min-height:auto}
 </style>
 </head>
@@ -60,8 +61,8 @@ ul{margin:4px 0;padding-left:20px}
 <h2>1. Cliente</h2>
 <label>Nome</label><input id="c_nome">
 <label>Telefone (WhatsApp)</label><input id="c_tel" inputmode="tel" placeholder="41 99999-9999">
-<label>Data e hora do serviço</label><div id="dp"></div><input id="c_data" type="hidden">
-<div id="dia" style="font-weight:800;color:var(--navy);margin-top:6px"></div>
+<label>Dias do serviço <span class="st">(toque em vários dias; toque de novo para tirar)</span></label><div id="dp"></div><input id="c_data" type="hidden">
+<div id="dia" style="margin-top:8px"></div>
 <label>Endereço</label><input id="c_end">
 <div class="row"><div><label>Deslocamento</label><select id="desl">
 <option value="0">Fazenda Rio Grande (incluso)</option><option value="30">Curitiba próx. (R$ 30)</option>
@@ -103,6 +104,11 @@ ul{margin:4px 0;padding-left:20px}
 <canvas id="sig"></canvas>
 <div class="btns"><button class="g" id="sigclr">Limpar assinatura</button></div>
 <input id="s_nome" type="hidden">
+<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Minha assinatura (fica salva neste celular)</summary>
+<label>Nome do responsável técnico</label><input id="meu_nome" placeholder="Seu nome">
+<canvas id="sig2" style="display:block;width:100%;height:160px;border:2px dashed #c9d0de;border-radius:10px;background:#fff;touch-action:none;margin-top:8px"></canvas>
+<div class="btns"><button class="y" id="sig2save">Salvar minha assinatura</button><button class="g" id="sig2clr">Limpar</button></div>
+<p class="st" id="sig2st"></p></details>
 </section>
 
 <section class="card">
@@ -199,21 +205,25 @@ let items=[];const BASE_TOOLS=['Multímetro / alicate amperímetro','Chaves de f
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 // ---- gravação ----
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,on=false,wake=null,t0=0,tick=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,errN=0,lastErr='',on=false,wake=null,t0=0,tick=null;
 $('tx').value=ls.get('netus_tx','');
 const saveTx=()=>ls.set('netus_tx',$('tx').value);$('tx').addEventListener('input',saveTx);
 function startSR(){rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
   rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
     if(r.isFinal){const s=r[0].transcript.trim();if(s){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+s.charAt(0).toUpperCase()+s.slice(1)+'.';saveTx();$('tx').scrollTop=1e9}}else it+=r[0].transcript}
     $('interim').textContent=it};
-  rec.onerror=e=>{if(e.error==='network'){$('rst').textContent='Sem internet: a transcrição do Chrome precisa de conexão. Tentando de novo…'}if(e.error==='not-allowed'||e.error==='service-not-allowed'){stop();$('rst').textContent='Microfone bloqueado. Libere a permissão do microfone no navegador.'}};
-  rec.onend=()=>{if(on)setTimeout(()=>{try{startSR()}catch(e){}},150)};
-  rec.start()}
+  rec.onstart=()=>{$('rst').textContent='🎙 Ouvindo… fale normalmente.';errN=0};
+  rec.onerror=e=>{lastErr=e.error;
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){stop();$('rst').innerHTML='<b style="color:#d63a3a">Microfone bloqueado.</b> Toque no cadeado ao lado do endereço → Permissões → Microfone → Permitir, e recarregue a página.';return}
+    if(e.error==='network')$('rst').textContent='Sem internet: a transcrição do Chrome precisa de conexão. Tentando de novo…';
+    else if(e.error==='audio-capture')$('rst').textContent='Outro app está usando o microfone. Feche-o (WhatsApp, gravador) e tente de novo.';
+    else if(e.error!=='no-speech'&&e.error!=='aborted')$('rst').textContent='Erro na transcrição ('+e.error+'). Tentando de novo…'};
+  rec.onend=()=>{if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
+  try{rec.start()}catch(e){$('rst').textContent='Não consegui iniciar o microfone ('+e.message+').'}}
 async function start(){
   if(!window.isSecureContext||location.protocol==='file:'){$('rst').innerHTML='<b style="color:#d63a3a">O microfone só funciona com o app aberto por um link https (ex.: GitHub Pages) no Chrome.</b> Aberto como arquivo ou dentro de outro app, o navegador bloqueia a gravação.';return}
   if(!SR){$('rst').innerHTML='<b style="color:#d63a3a">Este navegador não tem transcrição de voz.</b> Abra o link no Google Chrome do Android.';return}
-  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop())}catch(e){$('rst').innerHTML='<b style="color:#d63a3a">Permissão do microfone negada.</b> Toque no cadeado ao lado do endereço → Permissões → Microfone → Permitir.';return}
-  $('rst').textContent='Gravando… fale normalmente.';
+  $('rst').textContent='Iniciando o microfone…';
   on=true;startSR();$('rec').classList.add('on');t0=Date.now();
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
@@ -242,48 +252,65 @@ $('items').addEventListener('click',e=>{const k=e.target.dataset.del;if(k!=null)
 ['urg','abat','rnd','deslx'].forEach(id=>$(id).addEventListener('input',totals));
 $('desl').onchange=()=>{$('deslx').style.display=$('desl').value==='x'?'block':'none';totals()};
 
-// ---- assinatura ----
-const cv=$('sig'),cx=cv.getContext('2d');let drawing=false,signed=false;
-function fit(){const r=cv.getBoundingClientRect(),img=signed?cv.toDataURL():null;cv.width=r.width*2;cv.height=r.height*2;cx.scale(2,2);cx.lineWidth=2.2;cx.lineCap='round';cx.strokeStyle='#0b1f4a';if(img){const im=new Image();im.onload=()=>cx.drawImage(im,0,0,r.width,r.height);im.src=img}}
-fit();addEventListener('resize',fit);
-const pt=e=>{const r=cv.getBoundingClientRect(),p=e.touches?e.touches[0]:e;return[p.clientX-r.left,p.clientY-r.top]};
-const down=e=>{e.preventDefault();if(!cv.width||cv.width<10)fit();drawing=true;signed=true;cx.beginPath();cx.moveTo(...pt(e))};
-const move=e=>{if(!drawing)return;e.preventDefault();cx.lineTo(...pt(e));cx.stroke()};
-const up=()=>drawing=false;
-cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',up);
-cv.addEventListener('mousedown',down);cv.addEventListener('mousemove',move);addEventListener('mouseup',up);
-new ResizeObserver(()=>{if(!signed)fit()}).observe(cv);
-$('sigclr').onclick=()=>{signed=false;cx.clearRect(0,0,cv.width,cv.height)};
+// ---- assinaturas ----
+function pad(cv){const cx=cv.getContext('2d');const P={signed:false,cv};let drawing=false;
+  P.fit=()=>{const r=cv.getBoundingClientRect();if(r.width<10)return;const img=P.signed?cv.toDataURL():null;cv.width=r.width*2;cv.height=r.height*2;cx.setTransform(2,0,0,2,0,0);cx.lineWidth=2.2;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#0b1f4a';if(img)P.draw(img)};
+  P.draw=src=>{const im=new Image();im.onload=()=>{const r=cv.getBoundingClientRect();cx.drawImage(im,0,0,r.width,r.height)};im.src=src;P.signed=true};
+  P.clear=()=>{P.signed=false;cx.clearRect(0,0,cv.width,cv.height)};
+  const pt=e=>{const r=cv.getBoundingClientRect(),p=e.touches?e.touches[0]:e;return[p.clientX-r.left,p.clientY-r.top]};
+  const down=e=>{e.preventDefault();if(cv.width<20)P.fit();drawing=true;P.signed=true;cx.beginPath();cx.moveTo(...pt(e))};
+  const move=e=>{if(!drawing)return;e.preventDefault();cx.lineTo(...pt(e));cx.stroke()};
+  cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',()=>drawing=false);
+  cv.addEventListener('mousedown',down);cv.addEventListener('mousemove',move);addEventListener('mouseup',()=>drawing=false);
+  new ResizeObserver(()=>P.fit()).observe(cv);return P}
+const P1=pad($('sig')),P2=pad($('sig2'));const cv=$('sig');
+$('sigclr').onclick=()=>P1.clear();
+let MINHA=ls.get('netus_minha_sig','');$('meu_nome').value=ls.get('netus_meu_nome','');
+if(MINHA){setTimeout(()=>{P2.fit();P2.draw(MINHA)},300);$('sig2st').textContent='Assinatura salva. Ela sai em todos os orçamentos.'}
+$('sig2save').onclick=()=>{if(!P2.signed){$('sig2st').textContent='Assine no quadro primeiro.';return}MINHA=$('sig2').toDataURL('image/png');ls.set('netus_minha_sig',MINHA);ls.set('netus_meu_nome',$('meu_nome').value);$('sig2st').textContent='Assinatura salva. Ela sai em todos os orçamentos.'};
+$('sig2clr').onclick=()=>{P2.clear();MINHA='';ls.set('netus_minha_sig','');$('sig2st').textContent='Assinatura apagada.'};
+$('meu_nome').addEventListener('input',()=>ls.set('netus_meu_nome',$('meu_nome').value));
+
+// ---- calendário (vários dias) ----
 const DIAS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
-function diaTxt(){const v=$('c_data').value;if(!v)return'';const d=new Date(v);return DIAS[d.getDay()]+', '+d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
-const showDia=()=>$('dia').textContent=diaTxt();
 const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-let dpM=new Date();dpM.setDate(1);let selD='',selT='09:00';
+let dpM=new Date();dpM.setDate(1);let sel=[];let lastT='09:00';
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dOf=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10));
 const HORAS=[];for(let h=7;h<=20;h++)['00','30'].forEach(m=>HORAS.push(String(h).padStart(2,'0')+':'+m));
+const has=k=>sel.some(x=>x.d===k);
+function diaLinha(x){const d=dOf(x.d);return DIAS[d.getDay()]+', '+d.toLocaleDateString('pt-BR')+' às '+x.t}
+function diaTxt(){return sel.map(diaLinha).join('\n')}
+function dpSave(){sel.sort((a,b)=>a.d.localeCompare(b.d));$('c_data').value=sel.length?JSON.stringify(sel):'';
+  $('dia').innerHTML=sel.length?`<b>${sel.length} dia${sel.length>1?'s':''} selecionado${sel.length>1?'s':''}:</b>`+sel.map((x,i)=>`<div class="dl"><b>${esc(diaLinha(x).replace(/ às.*/,''))}</b><select data-i="${i}">${HORAS.map(h=>`<option ${h===x.t?'selected':''}>${h}</option>`).join('')}</select><button type="button" class="x" data-rmd="${i}">✕</button></div>`).join(''):''}
 function dpRender(){const y=dpM.getFullYear(),m=dpM.getMonth(),first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();const hoje=new Date();hoje.setHours(0,0,0,0);
   const fds=[];for(let d=new Date(hoje);fds.length<6;d.setDate(d.getDate()+1))if(d.getDay()%6===0)fds.push(new Date(d));
   let g='';['D','S','T','Q','Q','S','S'].forEach((l,i)=>g+=`<span class="${i%6===0?'we':''}">${l}</span>`);for(let i=0;i<first;i++)g+='<i></i>';
-  for(let d=1;d<=n;d++){const dt=new Date(y,m,d),k=iso(dt),we=dt.getDay()%6===0;g+=`<button type="button" data-d="${k}" class="${we?'we':''} ${k===selD?'sel':''}" ${dt<hoje?'disabled':''}>${d}</button>`}
-  $('dp').innerHTML=`<div class="chips">${fds.map(d=>`<button type="button" data-d="${iso(d)}" class="${iso(d)===selD?'sel':''}">${d.getDay()?'Sáb':'Dom'} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</button>`).join('')}</div>
+  for(let d=1;d<=n;d++){const dt=new Date(y,m,d),k=iso(dt),we=dt.getDay()%6===0;g+=`<button type="button" data-d="${k}" class="${we?'we':''} ${has(k)?'sel':''}" ${dt<hoje?'disabled':''}>${d}</button>`}
+  $('dp').innerHTML=`<div class="chips">${fds.map(d=>`<button type="button" data-d="${iso(d)}" class="${has(iso(d))?'sel':''}">${d.getDay()?'Sáb':'Dom'} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</button>`).join('')}</div>
   <div class="dph"><button type="button" class="g" data-nav="-1">‹</button><b>${MES[m]} ${y}</b><button type="button" class="g" data-nav="1">›</button></div>
-  <div class="grid">${g}</div><label>Horário</label><select id="hora">${HORAS.map(h=>`<option ${h===selT?'selected':''}>${h}</option>`).join('')}</select>`}
-function dpSet(){$('c_data').value=selD?selD+'T'+selT:'';showDia()}
-$('dp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.nav){dpM.setMonth(dpM.getMonth()+ +b.dataset.nav);dpRender()}
-  if(b.dataset.d){selD=b.dataset.d;const[y,m]=selD.split('-');dpM=new Date(+y,+m-1,1);dpRender();dpSet()}});
-$('dp').addEventListener('change',e=>{if(e.target.id==='hora'){selT=e.target.value;dpSet()}});
-function dpFrom(){const v=$('c_data').value;selD=v?v.slice(0,10):'';selT=v?v.slice(11,16):'09:00';dpM=v?new Date(+v.slice(0,4),+v.slice(5,7)-1,1):new Date(new Date().setDate(1));dpRender();showDia()}
+  <div class="grid">${g}</div><label>Horário padrão dos novos dias</label><select id="hora">${HORAS.map(h=>`<option ${h===lastT?'selected':''}>${h}</option>`).join('')}</select>`}
+$('dp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.nav){dpM.setMonth(dpM.getMonth()+ +b.dataset.nav);dpRender();return}
+  if(b.dataset.d){const k=b.dataset.d;if(has(k))sel=sel.filter(x=>x.d!==k);else sel.push({d:k,t:lastT});dpRender();dpSave()}});
+$('dp').addEventListener('change',e=>{if(e.target.id==='hora')lastT=e.target.value});
+$('dia').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!=null){sel[i].t=e.target.value;dpSave()}});
+$('dia').addEventListener('click',e=>{const i=e.target.dataset.rmd;if(i!=null){sel.splice(i,1);dpRender();dpSave()}});
+function dpFrom(){const v=$('c_data').value;sel=[];try{if(v.startsWith('['))sel=JSON.parse(v);else if(v)sel=[{d:v.slice(0,10),t:v.slice(11,16)||'09:00'}]}catch(e){}
+  dpM=sel.length?dOf(sel[0].d):new Date();dpM.setDate(1);dpRender();dpSave()}
+const showDia=dpSave;
 dpRender();
 
 // ---- PDF ----
 const LOGO=document.querySelector('header img').src;
-function fmtData(){return diaTxt()||'A combinar'}
+
 function buildPDF(){const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});const W=210;let y=14;
   doc.addImage(LOGO,'JPEG',14,y-2,40,31);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(11,31,74);doc.text('ORÇAMENTO DE SERVIÇOS',196,y+8,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(['Netus Automação e Elétrica','WhatsApp (41) 99653-4565 · @netusautomacao','Fazenda Rio Grande, Curitiba e Região Metropolitana','Emitido em '+new Date().toLocaleDateString('pt-BR')],196,y+14,{align:'right'});
   y=47;doc.setDrawColor(246,173,37);doc.setLineWidth(1);doc.line(14,y,196,y);y+=7;doc.setFontSize(10);
-  const cl=[['Cliente',$('c_nome').value],['Telefone',$('c_tel').value],['Endereço',$('c_end').value],['Data do serviço',fmtData()]];
+  const cl=[['Cliente',$('c_nome').value],['Telefone',$('c_tel').value],['Endereço',$('c_end').value]];
   cl.forEach(([k,v])=>{doc.setFont('helvetica','bold');doc.text(k+':',14,y);doc.setFont('helvetica','normal');doc.text(String(v||'—'),48,y);y+=5.5});
+  doc.setFont('helvetica','bold');doc.text(sel.length>1?'Dias do serviço:':'Data do serviço:',14,y);doc.setFont('helvetica','normal');
+  if(!sel.length){doc.text('A combinar',48,y);y+=5.5}else sel.forEach(x=>{doc.text(diaLinha(x),48,y);y+=5});if(sel.length>1){doc.setFontSize(8);doc.setTextColor(90);doc.text(sel.length+' dias de serviço',48,y);doc.setFontSize(10);doc.setTextColor(11,31,74);y+=5}
   const c=calc();
   doc.autoTable({startY:y+2,head:[['Serviço (mão de obra)','Qtd','Unit.','Subtotal']],body:items.map(i=>[i.nome,i.q,brl(rnd(+i.v)),brl(rnd(+i.v)*i.q)]),
     theme:'grid',headStyles:{fillColor:[11,31,74]},styles:{fontSize:9},columnStyles:{1:{halign:'center',cellWidth:14},2:{halign:'right',cellWidth:26},3:{halign:'right',cellWidth:28}}});
@@ -295,8 +322,11 @@ function buildPDF(){const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',for
   if($('obs').value.trim()){const ol=doc.splitTextToSize('Observações: '+$('obs').value.trim(),182);doc.text(ol,14,y);y+=ol.length*4.2+3}
   doc.setFontSize(8);doc.setTextColor(90);doc.text(doc.splitTextToSize('Valores referentes somente à mão de obra; materiais por conta do cliente. Valor mínimo por atendimento R$ 100. Visita convertida em serviço fechado tem seu valor abatido.',182),14,y);y+=10;
   if(y>235){doc.addPage();y=20}doc.setTextColor(11,31,74);doc.setFontSize(9);doc.text('Declaro que participei da visita técnica e estou de acordo com os serviços e valores deste orçamento.',14,y);y+=4;
-  if(signed)doc.addImage(cv.toDataURL('image/png'),'PNG',14,y,70,70*cv.height/cv.width);y+=30;doc.line(14,y,100,y);
-  doc.text(($('c_nome').value||'Cliente')+' · '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),14,y+5);
+  const sy=y;if(P1.signed)doc.addImage(cv.toDataURL('image/png'),'PNG',14,y,70,70*cv.height/cv.width);
+  if(MINHA)doc.addImage(MINHA,'PNG',112,y,70,70*$('sig2').height/Math.max(1,$('sig2').width)||25);
+  y=sy+30;doc.line(14,y,96,y);doc.line(112,y,194,y);doc.setFontSize(9);
+  doc.text(($('c_nome').value||'Cliente'),14,y+5);doc.text('Cliente · '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),14,y+9.5);
+  doc.text(($('meu_nome').value||'Responsável técnico'),112,y+5);doc.text('Netus Automação e Elétrica · Responsável técnico',112,y+9.5);
   return doc}
 function fname(){return 'Orcamento_Netus_'+($('c_nome').value||'cliente').trim().replace(/\s+/g,'_').replace(/[^\w]/g,'')+'.pdf'}
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
@@ -307,15 +337,18 @@ $('pdf').onclick=async()=>{if(!items.length){$('fst').textContent='Gere ou adici
   dl(blob,fname());const tel=$('c_tel').value.replace(/\D/g,'');$('fst').innerHTML=`PDF baixado. <a href="https://wa.me/${tel.length>=10?'55'+tel.replace(/^55/,''):''}?text=${encodeURIComponent(msg)}">Abrir WhatsApp do cliente</a> e anexe o PDF.`};
 
 // ---- agenda ----
-function evt(){const v=$('c_data').value;if(!v){$('fst').textContent='Preencha a data e hora do serviço.';return null}
-  const s=new Date(v),e=new Date(s.getTime()+3*3600e3);const z=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
-  const det=`${diaTxt()}\nCliente: ${$('c_nome').value}\nTelefone: ${$('c_tel').value}\nEndereço: ${$('c_end').value}\nTotal: ${brl(calc().tot)}\n\nServiços:\n`+items.map(i=>`- ${i.q}× ${i.nome}`).join('\n');
-  return{t:'Serviço Netus – '+($('c_nome').value||'Cliente'),s:z(s),e:z(e),det,loc:$('c_end').value}}
-$('cal').onclick=()=>{const v=evt();if(!v)return;location.href=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(v.t)}&dates=${v.s}/${v.e}&details=${encodeURIComponent(v.det)}&location=${encodeURIComponent(v.loc)}`};
-$('ics').onclick=()=>{const v=evt();if(!v)return;const f=x=>x.replace(/[\\,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
-  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Netus//Orcamento//PT','BEGIN:VEVENT','UID:'+Date.now()+'@netus','DTSTAMP:'+v.s,'DTSTART:'+v.s,'DTEND:'+v.e,'SUMMARY:'+f(v.t),'LOCATION:'+f(v.loc),'DESCRIPTION:'+f(v.det),
-  'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:Serviço amanhã','END:VALARM','BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Serviço em 1 hora','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
-  dl(new Blob([ics],{type:'text/calendar'}),'servico_netus.ics')};
+const z=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+function evts(){if(!sel.length){$('fst').textContent='Escolha pelo menos um dia do serviço.';return null}
+  const det=`Cliente: ${$('c_nome').value}\nTelefone: ${$('c_tel').value}\nEndereço: ${$('c_end').value}\nTotal: ${brl(calc().tot)}\n\nDias:\n${diaTxt()}\n\nServiços:\n`+items.map(i=>`- ${i.q}× ${i.nome}`).join('\n');
+  return sel.map((x,i)=>{const s=new Date(x.d+'T'+x.t),e=new Date(s.getTime()+4*3600e3);return{t:'Serviço Netus – '+($('c_nome').value||'Cliente')+(sel.length>1?` (dia ${i+1}/${sel.length})`:''),s:z(s),e:z(e),det,loc:$('c_end').value,lab:diaLinha(x)}})}
+const gUrl=v=>`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(v.t)}&dates=${v.s}/${v.e}&details=${encodeURIComponent(v.det)}&location=${encodeURIComponent(v.loc)}`;
+$('cal').onclick=()=>{const v=evts();if(!v)return;if(v.length===1){location.href=gUrl(v[0]);return}
+  $('fst').innerHTML='<b>Toque em cada dia para adicionar à agenda:</b>'+v.map(x=>`<div style="margin-top:6px"><a href="${gUrl(x)}">📅 ${esc(x.lab)}</a></div>`).join('')};
+$('ics').onclick=()=>{const v=evts();if(!v)return;const f=x=>x.replace(/[\\,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Netus//Orcamento//PT'];
+  v.forEach((x,i)=>L.push('BEGIN:VEVENT','UID:'+Date.now()+'-'+i+'@netus','DTSTAMP:'+z(new Date()),'DTSTART:'+x.s,'DTEND:'+x.e,'SUMMARY:'+f(x.t),'LOCATION:'+f(x.loc),'DESCRIPTION:'+f(x.det),
+    'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:Serviço amanhã','END:VALARM','BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Serviço em 1 hora','END:VALARM','END:VEVENT'));
+  L.push('END:VCALENDAR');dl(new Blob([L.join('\r\n')],{type:'text/calendar'}),'servico_netus.ics')};
 
 // ---- histórico ----
 const F=['c_nome','c_tel','c_end','c_data','desl','deslx','urg','abat','obs','s_nome'];
@@ -324,7 +357,7 @@ function load(o){F.forEach(f=>$(f).value=o[f]??'');$('tx').value=o.tx||'';$('rnd
 function hist(){const h=ls.get('netus_hist',[]);$('hist').innerHTML=h.map((o,k)=>`<div><span><b>${esc(o.c_nome||'Sem nome')}</b><br><small>${new Date(o.quando).toLocaleDateString('pt-BR')} · ${esc(o.c_end||'')}</small></span><span><button class="g" data-open="${k}">Abrir</button> <button class="x" data-rm="${k}">✕</button></span></div>`).join('')||'<p class="st">Nenhum orçamento salvo.</p>'}
 $('hist').onclick=e=>{const h=ls.get('netus_hist',[]);if(e.target.dataset.open!=null)load(h[e.target.dataset.open]);if(e.target.dataset.rm!=null){h.splice(e.target.dataset.rm,1);ls.set('netus_hist',h);hist()}};
 $('save').onclick=()=>{const h=ls.get('netus_hist',[]);h.unshift(snap());ls.set('netus_hist',h.slice(0,100));hist();$('fst').textContent='Salvo no histórico deste celular.'};
-$('novo').onclick=()=>{if(confirmBox('novo'))return;F.forEach(f=>$(f).value='');$('desl').value='0';$('urg').value='0';$('abat').value='0';$('tx').value='';saveTx();items=[];$('sigclr').onclick();$('desl').onchange();dpFrom();render()};
+$('novo').onclick=()=>{if(confirmBox('novo'))return;F.forEach(f=>$(f).value='');$('desl').value='0';$('urg').value='0';$('abat').value='0';$('tx').value='';saveTx();items=[];P1.clear();$('desl').onchange();dpFrom();render()};
 render();hist();
 }
 </script>
