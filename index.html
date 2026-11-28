@@ -77,6 +77,9 @@ ul{margin:4px 0;padding-left:20px}
 <h2>2. Gravar a visita</h2>
 <button id="rec"><i></i><span>Iniciar gravação</span></button>
 <p class="st" id="rst">A transcrição aparece abaixo enquanto vocês conversam. A tela fica ligada durante a gravação.</p>
+<details id="gq" style="margin:6px 0"><summary style="font-weight:700;cursor:pointer">⚙ Transcrição pela nuvem (Groq · recomendado)</summary>
+<p class="st">Cole aqui sua chave gratuita do Groq (crie em <a href="https://console.groq.com/keys">console.groq.com/keys</a>). Ela fica salva só neste celular. Com a chave, o app grava o áudio e transcreve a cada 30 segundos.</p>
+<input id="gkey" type="password" placeholder="gsk_..." autocomplete="off"><div class="btns"><button class="y" id="gsave">Salvar chave</button><button class="g" id="gdel">Remover</button></div><p class="st" id="gst"></p></details>
 <div id="interim"></div><div id="dbg" class="st" style="font-size:12px;font-family:monospace;white-space:pre-wrap"></div>
 <label>Transcrição (pode editar)</label><textarea id="tx" placeholder="O que o cliente for falando aparece aqui…"></textarea>
 <div class="btns"><button class="y" id="gen">Gerar orçamento</button><button class="g" id="clr">Limpar transcrição</button></div>
@@ -221,14 +224,47 @@ function startSR(){rec=new SR();['start','audiostart','soundstart','speechstart'
     else if(e.error!=='no-speech'&&e.error!=='aborted')$('rst').textContent='Erro na transcrição ('+e.error+'). Tentando de novo…'};
   rec.onend=()=>{lg('end');if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
   try{rec.start()}catch(e){$('rst').textContent='Não consegui iniciar o microfone ('+e.message+').'}}
-async function start(){lg('botão gravar · '+(navigator.userAgent.match(/(SamsungBrowser|EdgA|OPR|Firefox|Chrome)\/[\d]+/)||['?'])[0]+' · SR '+(SR?'ok':'ausente'));
+// ---- transcrição Groq (grava áudio em partes de 30 s) ----
+let GKEY=ls.get('netus_gkey','');const gStat=()=>{$('gst').textContent=GKEY?'✅ Chave salva. A gravação usa a transcrição pela nuvem.':'Sem chave: usa o reconhecimento de voz do Chrome.';$('gkey').value=GKEY?'••••••••'+GKEY.slice(-4):''};gStat();if(!GKEY)$('gq').open=true;
+$('gsave').onclick=()=>{const v=$('gkey').value.trim();if(!/^gsk_/.test(v)){$('gst').textContent='A chave começa com gsk_ — confira e cole de novo.';return}GKEY=v;ls.set('netus_gkey',v);gStat();$('gq').open=false};
+$('gdel').onclick=()=>{GKEY='';ls.set('netus_gkey','');gStat()};
+let stream=null,mr=null,ctimer=null,Q=[],busy=false,nOk=0,nPart=0;
+const PROMPT='Visita técnica de eletricista em residência. Termos: tomada, interruptor, paralelo, disjuntor, DR, DPS, quadro, chuveiro, lustre, dimmer, fita de LED, 12 volts, 127, 220, Alexa, Google Home, Wi-Fi, mesh, roteador, cabo de rede, portão, fechadura, biometria, ar-condicionado, sala, cozinha, quarto, garagem, churrasqueira.';
+const LIXO=/amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|^\s*(obrigad[oa]|tchau)[.!]?\s*$/i;
+function gInfo(){$('rst').textContent=`🎙 Gravando (nuvem) · ${nOk} parte${nOk==1?'':'s'} transcrita${nOk==1?'':'s'}`+(Q.length||busy?` · ${Q.length+(busy?1:0)} na fila`:'')}
+const pickMime=()=>['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
+function chunk(){if(!stream)return;const parts=[],mime=pickMime();try{mr=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}catch(e){lg('ERRO MediaRecorder '+e.message);return}
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+  mr.onstop=()=>{const b=new Blob(parts,{type:mr.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}if(on)chunk();else{stream&&stream.getTracks().forEach(t=>t.stop());stream=null}};
+  mr.start();lg('gravando parte '+(nPart+1));ctimer=setTimeout(()=>{try{mr.state==='recording'&&mr.stop()}catch(e){}},30000)}
+async function pump(){if(busy||!Q.length)return;busy=true;const it=Q[0];gInfo();
+  const ext=/mp4/.test(it.b.type)?'m4a':/ogg/.test(it.b.type)?'ogg':'webm';const fd=new FormData();
+  fd.append('file',it.b,'parte'+it.n+'.'+ext);fd.append('model','whisper-large-v3-turbo');fd.append('language','pt');fd.append('response_format','json');fd.append('temperature','0');fd.append('prompt',PROMPT);
+  try{const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GKEY},body:fd});
+    if(r.status===401){Q=[];busy=false;stop();$('rst').innerHTML='<b style="color:#d63a3a">Chave do Groq inválida.</b> Confira em ⚙ Transcrição pela nuvem.';return}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();let t=(j.text||'').trim();lg('parte '+it.n+' ok ('+t.length+' letras)');
+    if(t&&!LIXO.test(t)){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+t;saveTx();$('tx').scrollTop=1e9}
+    Q.shift();nOk++}
+  catch(e){it.t++;lg('parte '+it.n+' falhou: '+e.message);if(it.t>=6){Q.shift();$('rst').textContent='Uma parte não foi transcrita (sem internet?). Continuando…'}busy=false;setTimeout(pump,Math.min(20000,2000*it.t));gInfo();return}
+  busy=false;if(on||Q.length)gInfo();else $('rst').textContent='✅ Transcrição concluída ('+nOk+' partes).';pump()}
+async function startW(){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){$('rst').innerHTML='<b style="color:#d63a3a">Não consegui abrir o microfone</b> ('+e.name+').';return false}
+  nOk=0;nPart=0;chunk();gInfo();return true}
+function stopW(){clearTimeout(ctimer);try{mr&&mr.state==='recording'&&mr.stop()}catch(e){}if(Q.length||busy)$('rst').textContent='Terminando de transcrever as últimas partes…'}
+async function start(){
+  if(!GKEY)return startSR0();
+  lg('botão gravar · modo nuvem');if(!(await startW()))return;
+  on=true;$('rec').classList.add('on');t0=Date.now();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
+async function startSR0(){lg('botão gravar · '+(navigator.userAgent.match(/(SamsungBrowser|EdgA|OPR|Firefox|Chrome)\/[\d]+/)||['?'])[0]+' · SR '+(SR?'ok':'ausente'));
   if(!window.isSecureContext||location.protocol==='file:'){$('rst').innerHTML='<b style="color:#d63a3a">O microfone só funciona com o app aberto por um link https (ex.: GitHub Pages) no Chrome.</b> Aberto como arquivo ou dentro de outro app, o navegador bloqueia a gravação.';return}
   if(!SR){$('rst').innerHTML='<b style="color:#d63a3a">Este navegador não tem transcrição de voz.</b> Abra o link no Google Chrome do Android.';return}
   $('rst').textContent='Iniciando o microfone…';
   on=true;startSR();$('rec').classList.add('on');t0=Date.now();
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
-function stop(){on=false;try{rec&&rec.stop()}catch(e){}$('rec').classList.remove('on');$('rec').querySelector('span').textContent='Iniciar gravação';clearInterval(tick);$('interim').textContent='';try{wake&&wake.release()}catch(e){}}
+function stop(){on=false;try{rec&&rec.stop()}catch(e){}stopW();$('rec').classList.remove('on');$('rec').querySelector('span').textContent='Iniciar gravação';clearInterval(tick);$('interim').textContent='';try{wake&&wake.release()}catch(e){}}
 $('rec').onclick=()=>on?stop():start();
 document.addEventListener('visibilitychange',async()=>{if(on&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
 $('clr').onclick=()=>{if(confirmBox('clr'))return;$('tx').value='';saveTx()};
@@ -237,7 +273,7 @@ function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textCon
 // ---- orçamento ----
 $('addsel').innerHTML=CAT.map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
-$('gen').onclick=()=>{if(on)stop();items=parse($('tx').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
+$('gen').onclick=()=>{if(on)stop();if(Q.length||busy){$('rst').textContent='Aguarde terminar a transcrição e toque de novo em Gerar orçamento.';return}items=parse($('tx').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
 const rnd=v=>$('rnd').checked?Math.ceil(v/5)*5:v;
 function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const lab=sub>0?Math.max(sub,100):0;
   const up=+$('urg').value||0;const urg=lab*up/100;const d=$('desl').value==='x'?(+$('deslx').value||0):+$('desl').value;
