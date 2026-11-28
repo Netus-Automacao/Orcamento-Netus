@@ -151,7 +151,9 @@ const CAT=[
 ['tomada','Troca de tomada',70,/tomadas?/,'Tomada','',''],
 ['paralelo','Interruptor paralelo (por ponto)',100,/paralelo/,'Interruptor paralelo','',''],
 ['intermed','Interruptor intermediário',130,/intermedi[aá]rio/,'Interruptor intermediário','',''],
-['interr','Interruptor simples',70,/interruptor/,'Interruptor simples','',''],
+['interr','Interruptor simples',70,/interruptor(es)?/,'Interruptor simples','',''],
+['tecla','Interruptor/tecla simples',70,/\bteclas?\b/,'Interruptor (tecla)','',''],
+['lamp_c','Lâmpada comum (troca/instalação)',20,/l[aâ]mpadas?/,'Lâmpada LED','','Preço sugerido — ajuste se quiser'],
 ['abajur','Luminária/abajur simples',120,/abajur|lumin[aá]ria/,'Luminária/abajur + lâmpada','',''],
 ['pendente','Pendente',150,/pendente/,'Pendente','',''],
 ['lustre','Lustre pequeno',180,/lustre/,'Lustre','',''],
@@ -180,6 +182,8 @@ function parse(raw){
   for(const c of CAT){if(!c[3])continue;
     const re=new RegExp(c[3].source,'g');let m;
     while((m=re.exec(t))){const a=m.index,b=a+m[0].length;if(!free(a,b))continue;
+      if(c[0]==='tecla'&&/paralelo|interruptor|intermedi|liga[- ]desliga|abajur/.test(t.slice(Math.max(0,a-45),a)))continue;
+      if(c[0]==='lamp_c'&&/dimeriz|abajur|lustre/.test(t.slice(Math.max(0,a-60),a+40)))continue;
       if(c[0]==='lustre'&&/dimeriz|dimmer/.test(t.slice(a,a+120)))continue;
       if(c[0]==='tv'&&/ar[- ]condicionado/.test(t.slice(a-5,a+40)))continue;
       used.push([a,b]);
@@ -235,7 +239,7 @@ function gInfo(){$('rst').textContent=`🎙 Gravando (nuvem) · ${nOk} parte${nO
 const pickMime=()=>['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
 function chunk(){if(!stream)return;const parts=[],mime=pickMime();try{mr=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}catch(e){lg('ERRO MediaRecorder '+e.message);return}
   mr.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
-  mr.onstop=()=>{const b=new Blob(parts,{type:mr.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}if(on)chunk();else{stream&&stream.getTracks().forEach(t=>t.stop());stream=null}};
+  mr.onstop=()=>{const b=new Blob(parts,{type:mr.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}if(on)chunk();else{stream&&stream.getTracks().forEach(t=>t.stop());stream=null;if(pendGen&&!Q.length&&!busy)setTimeout(()=>$('gen').click(),200)}};
   mr.start();lg('gravando parte '+(nPart+1));ctimer=setTimeout(()=>{try{mr.state==='recording'&&mr.stop()}catch(e){}},30000)}
 async function pump(){if(busy||!Q.length)return;busy=true;const it=Q[0];gInfo();
   const ext=/mp4/.test(it.b.type)?'m4a':/ogg/.test(it.b.type)?'ogg':'webm';const fd=new FormData();
@@ -247,7 +251,7 @@ async function pump(){if(busy||!Q.length)return;busy=true;const it=Q[0];gInfo();
     if(t&&!LIXO.test(t)){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+t;saveTx();$('tx').scrollTop=1e9}
     Q.shift();nOk++}
   catch(e){it.t++;lg('parte '+it.n+' falhou: '+e.message);if(it.t>=6){Q.shift();$('rst').textContent='Uma parte não foi transcrita (sem internet?). Continuando…'}busy=false;setTimeout(pump,Math.min(20000,2000*it.t));gInfo();return}
-  busy=false;if(on||Q.length)gInfo();else $('rst').textContent='✅ Transcrição concluída ('+nOk+' partes).';pump()}
+  busy=false;if(on||Q.length)gInfo();else{$('rst').textContent='✅ Transcrição concluída ('+nOk+' partes).';if(pendGen)setTimeout(()=>$('gen').click(),200)}pump()}
 async function startW(){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
   catch(e){$('rst').innerHTML='<b style="color:#d63a3a">Não consegui abrir o microfone</b> ('+e.name+').';return false}
   nOk=0;nPart=0;chunk();gInfo();return true}
@@ -273,7 +277,8 @@ function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textCon
 // ---- orçamento ----
 $('addsel').innerHTML=CAT.map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
-$('gen').onclick=()=>{if(on)stop();if(Q.length||busy){$('rst').textContent='Aguarde terminar a transcrição e toque de novo em Gerar orçamento.';return}items=parse($('tx').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
+let pendGen=false;
+$('gen').onclick=()=>{if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
 const rnd=v=>$('rnd').checked?Math.ceil(v/5)*5:v;
 function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const lab=sub>0?Math.max(sub,100):0;
   const up=+$('urg').value||0;const urg=lab*up/100;const d=$('desl').value==='x'?(+$('deslx').value||0):+$('desl').value;
