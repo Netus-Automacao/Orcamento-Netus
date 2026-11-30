@@ -224,7 +224,7 @@ let items=[];const BASE_TOOLS=['Multímetro / alicate amperímetro','Chaves de f
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 // ---- gravação ----
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,errN=0,lastErr='',on=false,wake=null,t0=0,tick=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,srAlive=false,hiddenAt=0,errN=0,lastErr='',on=false,wake=null,t0=0,tick=null;
 $('tx').value=ls.get('netus_tx','');
 const saveTx=()=>ls.set('netus_tx',$('tx').value);$('tx').addEventListener('input',saveTx);
 const LOG=[];function lg(m){LOG.push(new Date().toLocaleTimeString('pt-BR')+' '+m);if(LOG.length>8)LOG.shift();$('dbg').textContent='Diagnóstico:\n'+LOG.join('\n')}
@@ -232,31 +232,36 @@ function startSR(){rec=new SR();['start','audiostart','soundstart','speechstart'
   rec.onresult=e=>{lg('resultado: '+e.results[e.results.length-1][0].transcript.slice(0,30));let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
     if(r.isFinal){const s=r[0].transcript.trim();if(s){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+s.charAt(0).toUpperCase()+s.slice(1)+'.';saveTx();$('tx').scrollTop=1e9}}else it+=r[0].transcript}
     $('interim').textContent=it};
-  rec.onstart=()=>{$('rst').textContent='🎙 Ouvindo… fale normalmente.';errN=0};
+  rec.onstart=()=>{srAlive=true;$('rst').textContent='🎙 Ouvindo… fale normalmente.';errN=0};
   rec.onerror=e=>{lastErr=e.error;lg('ERRO: '+e.error+(e.message?' '+e.message:''));
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){stop();$('rst').innerHTML='<b style="color:#d63a3a">Microfone bloqueado.</b> Toque no cadeado ao lado do endereço → Permissões → Microfone → Permitir, e recarregue a página.';return}
     if(e.error==='network')$('rst').textContent='Sem internet: a transcrição do Chrome precisa de conexão. Tentando de novo…';
     else if(e.error==='audio-capture')$('rst').textContent='Outro app está usando o microfone. Feche-o (WhatsApp, gravador) e tente de novo.';
     else if(e.error!=='no-speech'&&e.error!=='aborted')$('rst').textContent='Erro na transcrição ('+e.error+'). Tentando de novo…'};
-  rec.onend=()=>{lg('end');if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
+  rec.onend=()=>{srAlive=false;lg('end');if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
   try{rec.start()}catch(e){$('rst').textContent='Não consegui iniciar o microfone ('+e.message+').'}}
 // ---- transcrição Groq (grava áudio em partes de 30 s) ----
 let GKEY=ls.get('netus_gkey','');const gStat=()=>{$('gst').textContent=GKEY?'✅ Chave salva. A gravação usa a transcrição pela nuvem.':'Sem chave: usa o reconhecimento de voz do Chrome.';$('gkey').value=GKEY?'••••••••'+GKEY.slice(-4):''};gStat();if(!GKEY)$('gq').open=true;
 $('gsave').onclick=()=>{const v=$('gkey').value.trim();if(!/^gsk_/.test(v)){$('gst').textContent='A chave começa com gsk_ — confira e cole de novo.';return}GKEY=v;ls.set('netus_gkey',v);gStat();$('gq').open=false};
 $('gdel').onclick=()=>{GKEY='';ls.set('netus_gkey','');gStat()};
-let stream=null,mr=null,ctimer=null,Q=[],busy=false,nOk=0,nPart=0;
+let stream=null,mr=null,ctimer=null,chunkAt=0,Q=[],busy=false,busyAt=0,nOk=0,nPart=0;
+// Destrava a fila se uma transcrição ficou presa (ex.: celular dormiu no meio do envio)
+function unstick(){if(busy&&Date.now()-busyAt>120000){lg('fila destravada');busy=false;pump()}}
 const PROMPT='Visita técnica de eletricista em residência. Termos: tomada, interruptor, paralelo, disjuntor, DR, DPS, quadro, chuveiro, lustre, dimmer, fita de LED, 12 volts, 127, 220, Alexa, Google Home, Wi-Fi, mesh, roteador, cabo de rede, portão, fechadura, biometria, ar-condicionado, sala, cozinha, quarto, garagem, churrasqueira.';
 const LIXO=/amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|^\s*(obrigad[oa]|tchau)[.!]?\s*$/i;
 function gInfo(){$('rst').textContent=`🎙 Gravando (nuvem) · ${nOk} parte${nOk==1?'':'s'} transcrita${nOk==1?'':'s'}`+(Q.length||busy?` · ${Q.length+(busy?1:0)} na fila`:'')}
 const pickMime=()=>['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
-function chunk(){if(!stream)return;const parts=[],mime=pickMime();try{mr=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream)}catch(e){lg('ERRO MediaRecorder '+e.message);return}
-  mr.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
-  mr.onstop=()=>{const b=new Blob(parts,{type:mr.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}if(on)chunk();else{stream&&stream.getTracks().forEach(t=>t.stop());stream=null;if(pendGen&&!Q.length&&!busy)setTimeout(()=>$('gen').click(),200)}};
-  mr.start();lg('gravando parte '+(nPart+1));ctimer=setTimeout(()=>{try{mr.state==='recording'&&mr.stop()}catch(e){}},30000)}
-async function pump(){if(busy||!Q.length)return;busy=true;const it=Q[0];gInfo();
+// Cada gravação tem um número (sess): uma parte antiga que termina depois de uma nova gravação começar não abre um segundo gravador.
+let sess=0;
+function chunk(st=stream,id=sess){if(!st)return;const parts=[],mime=pickMime();let me;try{me=mime?new MediaRecorder(st,{mimeType:mime}):new MediaRecorder(st)}catch(e){lg('ERRO MediaRecorder '+e.message);return}mr=me;
+  me.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+  me.onstop=()=>{const b=new Blob(parts,{type:me.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}
+    if(on&&id===sess&&st===stream)chunk(st,id);else{st.getTracks().forEach(t=>t.stop());if(st===stream&&!on)stream=null;if(pendGen&&!on&&!Q.length&&!busy)setTimeout(()=>$('gen').click(),200)}};
+  me.start();chunkAt=Date.now();lg('gravando parte '+(nPart+1));ctimer=setTimeout(()=>{try{me.state==='recording'&&me.stop()}catch(e){}},30000)}
+async function pump(){if(busy||!Q.length)return;busy=true;busyAt=Date.now();const it=Q[0];gInfo();
   const ext=/mp4/.test(it.b.type)?'m4a':/ogg/.test(it.b.type)?'ogg':'webm';const fd=new FormData();
   fd.append('file',it.b,'parte'+it.n+'.'+ext);fd.append('model','whisper-large-v3-turbo');fd.append('language','pt');fd.append('response_format','json');fd.append('temperature','0');fd.append('prompt',PROMPT);
-  try{const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GKEY},body:fd});
+  try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),90000);let r;try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GKEY},body:fd,signal:ac.signal})}finally{clearTimeout(to)}
     if(r.status===401){Q=[];busy=false;stop();$('rst').innerHTML='<b style="color:#d63a3a">Chave do Groq inválida.</b> Confira em ⚙ Transcrição pela nuvem.';return}
     if(!r.ok)throw new Error('HTTP '+r.status);
     const j=await r.json();let t=(j.text||'').trim();lg('parte '+it.n+' ok ('+t.length+' letras)');
@@ -266,9 +271,9 @@ async function pump(){if(busy||!Q.length)return;busy=true;const it=Q[0];gInfo();
   busy=false;if(on||Q.length)gInfo();else{$('rst').textContent='✅ Transcrição concluída ('+nOk+' partes).';if(pendGen)setTimeout(()=>$('gen').click(),200)}pump()}
 async function startW(){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
   catch(e){$('rst').innerHTML='<b style="color:#d63a3a">Não consegui abrir o microfone</b> ('+e.name+').';return false}
-  nOk=0;nPart=0;chunk();gInfo();return true}
+  sess++;if(!Q.length&&!busy){nOk=0;nPart=0}chunk(stream,sess);gInfo();return true}
 function stopW(){clearTimeout(ctimer);try{mr&&mr.state==='recording'&&mr.stop()}catch(e){}if(Q.length||busy)$('rst').textContent='Terminando de transcrever as últimas partes…'}
-async function start(){
+async function start(){unstick();pendGen=false;
   if(!GKEY)return startSR0();
   lg('botão gravar · modo nuvem');if(!(await startW()))return;
   on=true;$('rec').classList.add('on');t0=Date.now();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
@@ -282,7 +287,14 @@ async function startSR0(){lg('botão gravar · '+(navigator.userAgent.match(/(Sa
   tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
 function stop(){on=false;try{rec&&rec.stop()}catch(e){}stopW();$('rec').classList.remove('on');$('rec').querySelector('span').textContent='Iniciar gravação';clearInterval(tick);$('interim').textContent='';try{wake&&wake.release()}catch(e){}}
 $('rec').onclick=()=>on?stop():start();
-document.addEventListener('visibilitychange',async()=>{if(on&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
+  lg('voltou à tela'+(hiddenAt?' após '+Math.round((Date.now()-hiddenAt)/60000)+' min':''));unstick();if(Q.length&&!busy)pump();
+  if(!on)return;try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  if(GKEY){const dead=!stream||stream.getAudioTracks().every(t=>t.readyState==='ended');
+    if(dead){lg('microfone tinha caído · reabrindo');clearTimeout(ctimer);if(mr){mr.ondataavailable=null;mr.onstop=null;try{mr.state==='recording'&&mr.stop()}catch(e){}}stream=null;if(!(await startW()))stop();return}
+    if(!mr||mr.state!=='recording')chunk();else if(Date.now()-chunkAt>35000){clearTimeout(ctimer);try{mr.stop()}catch(e){}}}
+  else if(!srAlive){lg('reconhecimento parado · reiniciando');try{startSR()}catch(e){}}});
 $('clr').onclick=()=>{if(confirmBox('clr'))return;$('tx').value='';saveTx()};
 function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t;return false}b.dataset.t=b.textContent;b.dataset.c=1;b.textContent='Toque de novo para confirmar';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t}},3000);return true}
 
@@ -290,7 +302,7 @@ function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textCon
 $('addsel').innerHTML=CAT.map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
 let pendGen=false;
-$('gen').onclick=()=>{if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value,$('modo').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
+$('gen').onclick=()=>{unstick();if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value,$('modo').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
 const rnd=v=>$('rnd').checked?Math.ceil(v/5)*5:v;
 function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const lab=sub>0?Math.max(sub,100):0;
   const up=+$('urg').value||0;const urg=lab*up/100;const d=$('desl').value==='x'?(+$('deslx').value||0):+$('desl').value;
