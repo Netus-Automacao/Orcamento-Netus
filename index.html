@@ -392,13 +392,31 @@ $('pdf').onclick=async()=>{if(!items.length){$('fst').textContent='Gere ou adici
   dl(blob,fname());const tel=$('c_tel').value.replace(/\D/g,'');$('fst').innerHTML=`PDF baixado. <a href="https://wa.me/${tel.length>=10?'55'+tel.replace(/^55/,''):''}?text=${encodeURIComponent(msg)}">Abrir WhatsApp do cliente</a> e anexe o PDF.`};
 
 // ---- agenda ----
+// ID do cliente OAuth (Google Cloud > APIs e serviços > Credenciais > Aplicativo da Web). Vazio = um link por dia.
+const GOOGLE_CLIENT_ID='';
+const FIM_EXPEDIENTE='17:00',TZ='America/Sao_Paulo';
 const z=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
 function evts(){if(!sel.length){$('fst').textContent='Escolha pelo menos um dia do serviço.';return null}
   const det=`Cliente: ${$('c_nome').value}\nTelefone: ${$('c_tel').value}\nEndereço: ${$('c_end').value}\nTotal: ${brl(calc().tot)}\n\nDias:\n${diaTxt()}\n\nServiços:\n`+items.map(i=>`- ${i.q}× ${i.nome}`).join('\n');
-  return sel.map((x,i)=>{const s=new Date(x.d+'T'+x.t),e=new Date(s.getTime()+4*3600e3);return{t:'Serviço Netus – '+($('c_nome').value||'Cliente')+(sel.length>1?` (dia ${i+1}/${sel.length})`:''),s:z(s),e:z(e),det,loc:$('c_end').value,lab:diaLinha(x)}})}
+  return sel.map((x,i)=>{const s=new Date(x.d+'T'+x.t);let e=new Date(x.d+'T'+FIM_EXPEDIENTE);if(e<=s)e=new Date(s.getTime()+3600e3);return{si:s.toISOString(),ei:e.toISOString(),t:'Serviço Netus – '+($('c_nome').value||'Cliente')+(sel.length>1?` (dia ${i+1}/${sel.length})`:''),s:z(s),e:z(e),det,loc:$('c_end').value,lab:diaLinha(x)}})}
 const gUrl=v=>`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(v.t)}&dates=${v.s}/${v.e}&details=${encodeURIComponent(v.det)}&location=${encodeURIComponent(v.loc)}`;
-$('cal').onclick=()=>{const v=evts();if(!v)return;if(v.length===1){location.href=gUrl(v[0]);return}
-  $('fst').innerHTML='<b>Toque em cada dia para adicionar à agenda:</b>'+v.map(x=>`<div style="margin-top:6px"><a href="${gUrl(x)}">📅 ${esc(x.lab)}</a></div>`).join('')};
+function calLinks(v){if(v.length===1){location.href=gUrl(v[0]);return}
+  $('fst').innerHTML='<b>Toque em cada dia para adicionar à agenda:</b>'+v.map(x=>`<div style="margin-top:6px"><a href="${gUrl(x)}">📅 ${esc(x.lab)}</a></div>`).join('')}
+// Cria todos os dias de uma vez pela Google Calendar API (exige GOOGLE_CLIENT_ID; sem ele, usa os links)
+let gTokCli=null;
+function gsiLoad(){return new Promise((ok,ko)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return ok();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=ok;sc.onerror=()=>ko(new Error('Não carregou o login do Google'));document.head.appendChild(sc)})}
+async function gToken(){await gsiLoad();return new Promise((ok,ko)=>{gTokCli=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'https://www.googleapis.com/auth/calendar.events',
+  callback:r=>r.error?ko(new Error(r.error)):ok(r.access_token),error_callback:r=>ko(new Error(r.type||'login cancelado'))});gTokCli.requestAccessToken()})}
+async function calApi(v){const tok=await gToken();let n=0;
+  for(const x of v){$('fst').textContent=`Criando evento ${n+1} de ${v.length}…`;
+    const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
+      body:JSON.stringify({summary:x.t,location:x.loc,description:x.det,start:{dateTime:x.si,timeZone:TZ},end:{dateTime:x.ei,timeZone:TZ},
+        reminders:{useDefault:false,overrides:[{method:'popup',minutes:1440},{method:'popup',minutes:60}]}})});
+    if(!r.ok)throw new Error(`erro ${r.status} no evento ${n+1}${n?` (${n} já criado${n>1?'s':''})`:''}`);n++}
+  return n}
+$('cal').onclick=async()=>{const v=evts();if(!v)return;if(!GOOGLE_CLIENT_ID){calLinks(v);return}
+  try{const n=await calApi(v);$('fst').innerHTML=`✅ ${n} evento${n>1?'s':''} criado${n>1?'s':''} no Google Agenda.`}
+  catch(e){$('fst').innerHTML=`Não consegui criar direto (${esc(e.message)}). Use os links:`;const keep=$('fst').innerHTML;calLinks(v);if(v.length===1)return;$('fst').innerHTML=keep+$('fst').innerHTML.replace(/^<b>.*?<\/b>/,'')}};
 $('ics').onclick=()=>{const v=evts();if(!v)return;const f=x=>x.replace(/[\\,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Netus//Orcamento//PT'];
   v.forEach((x,i)=>L.push('BEGIN:VEVENT','UID:'+Date.now()+'-'+i+'@netus','DTSTAMP:'+z(new Date()),'DTSTART:'+x.s,'DTEND:'+x.e,'SUMMARY:'+f(x.t),'LOCATION:'+f(x.loc),'DESCRIPTION:'+f(x.det),
