@@ -142,6 +142,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 
 <section class="card" id="cfg"><details id="gq"><summary style="font-weight:700;cursor:pointer">⚙ Configurações · uso interno da Netus</summary>
 <p class="st"><b>Não é preciso abrir durante a visita.</b> Aqui fica a chave da transcrição pela nuvem (Groq). Crie a chave gratuita em <a href="https://console.groq.com/keys">console.groq.com/keys</a>. Ela fica salva só neste celular. Com a chave, o app grava o áudio e transcreve a cada 30 segundos.</p>
+<p class="st" id="reaj"></p>
 <input id="gkey" type="password" placeholder="gsk_..." autocomplete="off"><div class="btns"><button class="y" id="gsave">Salvar chave</button><button class="g" id="gdel">Remover</button></div><p class="st" id="gst"></p></details></section>
 </main>
 
@@ -190,6 +191,12 @@ const CAT=[
 ['hora_esp','Hora especializada',150,null,'','',''],
 ['alexa','Configuração da Alexa (rotinas e cenas)',110,null,'Alexa (se o cliente não tiver)','',''],
 ];
+// ---- Reajuste automático pelo SINAPI-PR (IBGE/Caixa, custo R$/m² sem desoneração) ----
+// Os preços do CAT acima são os de referência do mês BASE. O fator = custo do mês ATUAL ÷ custo do mês BASE.
+// Este bloco é atualizado todo mês pela tarefa agendada "Reajuste SINAPI-PR": só mudam 'atual', 'custoAtual' e 'aplicadoEm'.
+const REAJUSTE={indice:'SINAPI-PR sem desoneração (IBGE)',base:'2026-10',custoBase:2292.00,atual:'2026-10',custoAtual:2292.00,aplicadoEm:'2026-12-07'};
+const FATOR=REAJUSTE.custoAtual/REAJUSTE.custoBase;
+CAT.forEach(c=>{c[2]=Math.round(c[2]*FATOR)});
 const BYID=Object.fromEntries(CAT.map(c=>[c[0],c]));
 const PONTO={tomada:'tomada',tomada_n:'tomada',tom220:'tomada 220 V',tecla:'tecla/interruptor',interr:'interruptor',paralelo:'interruptor paralelo',intermed:'interruptor intermediário',int_smart:'interruptor inteligente',lamp_c:'iluminação',lamp:'iluminação',lamp_rgb:'iluminação',plafon:'iluminação',spots:'spots',pendente:'pendente',lustre:'lustre',abajur:'luminária',sensor:'sensor',ventilador:'ventilador',dimmer:'iluminação/dimmer'};
 const AUTO=new Set(['lamp_rgb','lamp','fita','dimmer','int_smart','ir_ar','tv','eletro','portao','fechadura','escada','mesh']);
@@ -269,7 +276,9 @@ function startSR(){rec=new SR();['start','audiostart','soundstart','speechstart'
   rec.onend=()=>{srAlive=false;lg('end');if(!on)return;errN++;setTimeout(()=>{if(on)try{startSR()}catch(e){$('rst').textContent='Não consegui reiniciar ('+e.message+'). Toque em Parar e Iniciar.'}},lastErr&&lastErr!=='no-speech'?Math.min(3000,300*errN):100);lastErr=''};
   try{rec.start()}catch(e){$('rst').textContent='Não consegui iniciar o microfone ('+e.message+').'}}
 // ---- transcrição Groq (grava áudio em partes de 30 s) ----
-let GKEY=ls.get('netus_gkey','');const gStat=()=>{$('gst').textContent=GKEY?'✅ Chave salva. A gravação usa a transcrição pela nuvem.':'Sem chave: usa o reconhecimento de voz do Chrome.';$('gmode').textContent=GKEY?'Transcrição: pela nuvem ✅':'Transcrição: reconhecimento de voz do Chrome';$('gkey').value=GKEY?'••••••••'+GKEY.slice(-4):''};gStat();
+let GKEY=ls.get('netus_gkey','');(()=>{const m=x=>x.slice(5)+'/'+x.slice(0,4),pct=((REAJUSTE.custoAtual/REAJUSTE.custoBase-1)*100).toFixed(2).replace('.',',');
+  $('reaj').innerHTML=`📈 <b>Preços reajustados automaticamente</b> pelo ${REAJUSTE.indice}: ${pct}% desde ${m(REAJUSTE.base)} (índice de ${m(REAJUSTE.atual)}, aplicado em ${REAJUSTE.aplicadoEm.split('-').reverse().join('/')}).`})();
+const gStat=()=>{$('gst').textContent=GKEY?'✅ Chave salva. A gravação usa a transcrição pela nuvem.':'Sem chave: usa o reconhecimento de voz do Chrome.';$('gmode').textContent=GKEY?'Transcrição: pela nuvem ✅':'Transcrição: reconhecimento de voz do Chrome';$('gkey').value=GKEY?'••••••••'+GKEY.slice(-4):''};gStat();
 $('gsave').onclick=()=>{const v=$('gkey').value.trim();if(!/^gsk_/.test(v)){$('gst').textContent='A chave começa com gsk_ — confira e cole de novo.';return}GKEY=v;ls.set('netus_gkey',v);gStat();$('gq').open=false};
 $('gdel').onclick=()=>{GKEY='';ls.set('netus_gkey','');gStat()};
 let stream=null,mr=null,ctimer=null,chunkAt=0,Q=[],busy=false,busyAt=0,nOk=0,nPart=0;
