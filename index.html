@@ -190,6 +190,68 @@ const CAT=[
 ['hora','Hora técnica',120,/hora t[eé]cnica/,'','',''],
 ['hora_esp','Hora especializada',150,null,'','',''],
 ['alexa','Configuração da Alexa (rotinas e cenas)',110,null,'Alexa (se o cliente não tiver)','',''],
+// ---- Itens do SINAPI-PR 10/2026 (só para adicionar à mão; o reconhecimento de voz não usa) ----
+// Preço = mão de obra SINAPI-PR × 1,22 (margem) × 2,2 (calibração pela tabela Netus); o 8º campo é o grupo do menu.
+['s91959',"Interruptor simples 2 módulos (instalar)",110,null,'','',"Ref. SINAPI-PR 91959 · mão de obra de obra pública R$ 41,19","Tomadas e interruptores (SINAPI-PR)"],
+['s91967',"Interruptor simples 3 módulos (instalar)",145,null,'','',"Ref. SINAPI-PR 91967 · mão de obra de obra pública R$ 54,41","Tomadas e interruptores (SINAPI-PR)"],
+['s91975',"Interruptor simples 4 módulos (instalar)",185,null,'','',"Ref. SINAPI-PR 91975 · mão de obra de obra pública R$ 69,80","Tomadas e interruptores (SINAPI-PR)"],
+['s91977',"Interruptor simples 6 módulos (instalar)",260,null,'','',"Ref. SINAPI-PR 91977 · mão de obra de obra pública R$ 96,32","Tomadas e interruptores (SINAPI-PR)"],
+['s91961',"Interruptor paralelo 2 módulos (instalar)",145,null,'','',"Ref. SINAPI-PR 91961 · mão de obra de obra pública R$ 54,41","Tomadas e interruptores (SINAPI-PR)"],
+['s91957',"Interruptor simples + paralelo (conjunto)",130,null,'','',"Ref. SINAPI-PR 91957 · mão de obra de obra pública R$ 47,72","Tomadas e interruptores (SINAPI-PR)"],
+['s92023',"Interruptor simples + 1 tomada (conjunto)",130,null,'','',"Ref. SINAPI-PR 92023 · mão de obra de obra pública R$ 47,72","Tomadas e interruptores (SINAPI-PR)"],
+['s92025',"Interruptor simples + 2 tomadas (conjunto)",180,null,'','',"Ref. SINAPI-PR 92025 · mão de obra de obra pública R$ 67,55","Tomadas e interruptores (SINAPI-PR)"],
+['s92029',"Interruptor paralelo + 1 tomada (conjunto)",145,null,'','',"Ref. SINAPI-PR 92029 · mão de obra de obra pública R$ 54,41","Tomadas e interruptores (SINAPI-PR)"],
+['s91981',"Interruptor bipolar (instalar)",110,null,'','',"Ref. SINAPI-PR 91981 · mão de obra de obra pública R$ 41,19","Tomadas e interruptores (SINAPI-PR)"],
+['s91985',"Botão de campainha (instalar)",75,null,'','',"Ref. SINAPI-PR 91985 · mão de obra de obra pública R$ 27,98","Tomadas e interruptores (SINAPI-PR)"],
+['s92000',"Tomada baixa 10/20 A em ponto pronto (instalar)",75,null,'','',"Ref. SINAPI-PR 92000 · mão de obra de obra pública R$ 28,75","Tomadas e interruptores (SINAPI-PR)"],
+['s91996',"Tomada média 10 A em ponto pronto (instalar)",95,null,'','',"Ref. SINAPI-PR 91996 · mão de obra de obra pública R$ 34,58","Tomadas e interruptores (SINAPI-PR)"],
+['s91992',"Tomada alta 10/20 A em ponto pronto (instalar)",135,null,'','',"Ref. SINAPI-PR 91992 · mão de obra de obra pública R$ 49,67","Tomadas e interruptores (SINAPI-PR)"],
+['s92008',"Tomada dupla (2 módulos) em ponto pronto",115,null,'','',"Ref. SINAPI-PR 92008 · mão de obra de obra pública R$ 42,66","Tomadas e interruptores (SINAPI-PR)"],
+['s92016',"Tomada tripla (3 módulos) em ponto pronto",150,null,'','',"Ref. SINAPI-PR 92016 · mão de obra de obra pública R$ 56,58","Tomadas e interruptores (SINAPI-PR)"],
+['s101877',"Quadro de distribuição PVC até 3 disjuntores (novo)",155,null,'','',"Ref. SINAPI-PR 101877 · mão de obra de obra pública R$ 57,55","Quadros e proteção (SINAPI-PR)"],
+['s101876',"Quadro de distribuição PVC até 6 disjuntores (novo)",185,null,'','',"Ref. SINAPI-PR 101876 · mão de obra de obra pública R$ 68,24","Quadros e proteção (SINAPI-PR)"],
+['s101875',"Quadro de distribuição 12 disjuntores c/ barramento (novo)",315,null,'','',"Ref. SINAPI-PR 101875 · mão de obra de obra pública R$ 117,57","Quadros e proteção (SINAPI-PR)"],
+['s101883',"Quadro de distribuição 18 disjuntores c/ barramento (novo)",360,null,'','',"Ref. SINAPI-PR 101883 · mão de obra de obra pública R$ 133,93","Quadros e proteção (SINAPI-PR)"],
+['s101879',"Quadro de distribuição 24 disjuntores c/ barramento (novo)",360,null,'','',"Ref. SINAPI-PR 101879 · mão de obra de obra pública R$ 134,62","Quadros e proteção (SINAPI-PR)"],
+['s101880',"Quadro de distribuição 30 disjuntores c/ barramento (novo)",445,null,'','',"Ref. SINAPI-PR 101880 · mão de obra de obra pública R$ 166,18","Quadros e proteção (SINAPI-PR)"],
+['s101881',"Quadro de distribuição 40 disjuntores c/ barramento (novo)",450,null,'','',"Ref. SINAPI-PR 101881 · mão de obra de obra pública R$ 167,46","Quadros e proteção (SINAPI-PR)"],
+['s93657',"Disjuntor monopolar DIN até 32 A (em quadro novo)",20,null,'','',"Ref. SINAPI-PR 93657 · mão de obra de obra pública R$ 6,82","Quadros e proteção (SINAPI-PR)"],
+['s93664',"Disjuntor bipolar DIN até 32 A (em quadro novo)",35,null,'','',"Ref. SINAPI-PR 93664 · mão de obra de obra pública R$ 13,48","Quadros e proteção (SINAPI-PR)"],
+['s93666',"Disjuntor bipolar DIN 40–50 A (em quadro novo)",75,null,'','',"Ref. SINAPI-PR 93666 · mão de obra de obra pública R$ 27,45","Quadros e proteção (SINAPI-PR)"],
+['s93671',"Disjuntor tripolar DIN até 32 A (em quadro novo)",55,null,'','',"Ref. SINAPI-PR 93671 · mão de obra de obra pública R$ 20,23","Quadros e proteção (SINAPI-PR)"],
+['s93673',"Disjuntor tripolar DIN 40–50 A (em quadro novo)",110,null,'','',"Ref. SINAPI-PR 93673 · mão de obra de obra pública R$ 41,17","Quadros e proteção (SINAPI-PR)"],
+['s106020',"Disjuntor tripolar DIN 63 A (em quadro novo)",110,null,'','',"Ref. SINAPI-PR 106020 · mão de obra de obra pública R$ 41,18","Quadros e proteção (SINAPI-PR)"],
+['s93674',"DR bipolar 25 A (em quadro novo)",25,null,'','',"Ref. SINAPI-PR 93674 · mão de obra de obra pública R$ 9,93","Quadros e proteção (SINAPI-PR)"],
+['s93675',"DR bipolar 40 A (em quadro novo)",55,null,'','',"Ref. SINAPI-PR 93675 · mão de obra de obra pública R$ 19,75","Quadros e proteção (SINAPI-PR)"],
+['s106030',"DR bipolar 63 A (em quadro novo)",75,null,'','',"Ref. SINAPI-PR 106030 · mão de obra de obra pública R$ 27,44","Quadros e proteção (SINAPI-PR)"],
+['s93676',"DR tetrapolar 25 A (em quadro novo)",55,null,'','',"Ref. SINAPI-PR 93676 · mão de obra de obra pública R$ 19,87","Quadros e proteção (SINAPI-PR)"],
+['s97711',"DR tetrapolar 40 A (em quadro novo)",105,null,'','',"Ref. SINAPI-PR 97711 · mão de obra de obra pública R$ 39,53","Quadros e proteção (SINAPI-PR)"],
+['s106027',"DPS 20 kA (em quadro novo)",30,null,'','',"Ref. SINAPI-PR 106027 · mão de obra de obra pública R$ 10,29","Quadros e proteção (SINAPI-PR)"],
+['s101493',"Entrada de energia monofásica (padrão, sem poste)",1810,null,'','',"Ref. SINAPI-PR 101493 · mão de obra de obra pública R$ 674,63","Quadros e proteção (SINAPI-PR)"],
+['s101501',"Entrada de energia bifásica 10 mm² (padrão, sem poste)",1955,null,'','',"Ref. SINAPI-PR 101501 · mão de obra de obra pública R$ 727,90","Quadros e proteção (SINAPI-PR)"],
+['s101502',"Entrada de energia bifásica 16 mm² (padrão, sem poste)",2085,null,'','',"Ref. SINAPI-PR 101502 · mão de obra de obra pública R$ 777,10","Quadros e proteção (SINAPI-PR)"],
+['s101509',"Entrada de energia trifásica 10 mm² (padrão, sem poste)",2080,null,'','',"Ref. SINAPI-PR 101509 · mão de obra de obra pública R$ 775,57","Quadros e proteção (SINAPI-PR)"],
+['s101510',"Entrada de energia trifásica 16 mm² (padrão, sem poste)",2260,null,'','',"Ref. SINAPI-PR 101510 · mão de obra de obra pública R$ 841,27","Quadros e proteção (SINAPI-PR)"],
+['s96985',"Haste de aterramento 5/8\" × 3 m (cravar e ligar)",50,null,'','',"Ref. SINAPI-PR 96985 · mão de obra de obra pública R$ 19,30","Quadros e proteção (SINAPI-PR)"],
+['s104750',"Conector grampo para haste de aterramento",40,null,'','',"Ref. SINAPI-PR 104750 · mão de obra de obra pública R$ 14,48","Quadros e proteção (SINAPI-PR)"],
+['s98111',"Caixa de inspeção de aterramento",30,null,'','',"Ref. SINAPI-PR 98111 · mão de obra de obra pública R$ 11,94","Quadros e proteção (SINAPI-PR)"],
+['s91924',"Cabo 1,5 mm² (passar, por metro)",5,null,'','',"Ref. SINAPI-PR 91924 · mão de obra de obra pública R$ 1,78","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91926',"Cabo 2,5 mm² (passar, por metro)",6,null,'','',"Ref. SINAPI-PR 91926 · mão de obra de obra pública R$ 2,24","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91928',"Cabo 4 mm² (passar, por metro)",8,null,'','',"Ref. SINAPI-PR 91928 · mão de obra de obra pública R$ 3,03","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91930',"Cabo 6 mm² (passar, por metro)",11,null,'','',"Ref. SINAPI-PR 91930 · mão de obra de obra pública R$ 3,96","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91932',"Cabo 10 mm² (passar, por metro)",16,null,'','',"Ref. SINAPI-PR 91932 · mão de obra de obra pública R$ 5,89","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91934',"Cabo 16 mm² (passar, por metro)",24,null,'','',"Ref. SINAPI-PR 91934 · mão de obra de obra pública R$ 8,85","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91853',"Eletroduto corrugado 20 mm em parede (por metro)",26,null,'','',"Ref. SINAPI-PR 91853 · mão de obra de obra pública R$ 9,63","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91843',"Eletroduto corrugado 20 mm em laje (por metro)",13,null,'','',"Ref. SINAPI-PR 91843 · mão de obra de obra pública R$ 4,74","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91833',"Eletroduto corrugado 20 mm em forro (por metro)",45,null,'','',"Ref. SINAPI-PR 91833 · mão de obra de obra pública R$ 16,64","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91835',"Eletroduto corrugado 25 mm em forro (por metro)",47,null,'','',"Ref. SINAPI-PR 91835 · mão de obra de obra pública R$ 17,48","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91941',"Caixa 4x2 em parede (nova)",35,null,'','',"Ref. SINAPI-PR 91941 · mão de obra de obra pública R$ 13,11","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s91936',"Caixa octogonal 4x4 em laje (nova)",45,null,'','',"Ref. SINAPI-PR 91936 · mão de obra de obra pública R$ 17,25","Fiação e eletroduto por metro (SINAPI-PR)"],
+['s97605',"Arandela meia-lua LED (instalar)",55,null,'','',"Ref. SINAPI-PR 97605 · mão de obra de obra pública R$ 20,54","Iluminação (SINAPI-PR)"],
+['s97607',"Arandela tartaruga LED (instalar)",85,null,'','',"Ref. SINAPI-PR 97607 · mão de obra de obra pública R$ 30,90","Iluminação (SINAPI-PR)"],
+['s97599',"Luminária de emergência (instalar)",25,null,'','',"Ref. SINAPI-PR 97599 · mão de obra de obra pública R$ 9,45","Iluminação (SINAPI-PR)"],
+['s100903',"Lâmpada tubular LED com soquete (instalar)",60,null,'','',"Ref. SINAPI-PR 100903 · mão de obra de obra pública R$ 21,44","Iluminação (SINAPI-PR)"],
+['s105924',"Refletor LED (substituir)",50,null,'','',"Ref. SINAPI-PR 105924 · mão de obra de obra pública R$ 17,82","Iluminação (SINAPI-PR)"],
 ];
 // ---- Reajuste automático pelo SINAPI-PR (IBGE/Caixa, custo R$/m² sem desoneração) ----
 // Os preços do CAT acima são os de referência do mês BASE. O fator = custo do mês ATUAL ÷ custo do mês BASE.
@@ -336,7 +398,8 @@ $('clr').onclick=()=>{if(confirmBox('clr'))return;$('tx').value='';saveTx();genL
 function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t;return false}b.dataset.t=b.textContent;b.dataset.c=1;b.textContent='Toque de novo para confirmar';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t}},3000);return true}
 
 // ---- orçamento ----
-$('addsel').innerHTML=CAT.filter(c=>c[0]!=='tecla').map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
+$('addsel').innerHTML=(()=>{const opt=c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`;const gs=[...new Set(CAT.filter(c=>c[7]).map(c=>c[7]))];
+  return `<optgroup label="Serviços Netus">${CAT.filter(c=>c[0]!=='tecla'&&!c[7]).map(opt).join('')}</optgroup>`+gs.map(g=>`<optgroup label="${esc(g)}">${CAT.filter(c=>c[7]===g).map(opt).join('')}</optgroup>`).join('')})()+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
 let pendGen=false;
 $('gen').onclick=()=>{unstick();if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;
