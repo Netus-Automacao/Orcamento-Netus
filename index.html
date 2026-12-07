@@ -70,7 +70,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <label>Telefone (WhatsApp)</label><input id="c_tel" inputmode="tel" placeholder="41 99999-9999">
 <label>Dias do serviço</label><p class="st" style="margin:0 0 4px">Toque em vários dias; toque de novo para tirar.</p><div id="dp"></div><input id="c_data" type="hidden">
 <div id="dphint"></div>
-<div class="btns" style="margin-top:6px"><button type="button" class="g" id="agbusy">📅 Ver dias ocupados (agenda Netus – Serviços)</button></div><p class="st" id="agst"></p>
+<div class="btns" style="margin-top:6px"><button type="button" class="g" id="agbusy">📅 Ver dias ocupados (agenda Netus Automação)</button></div><p class="st" id="agst"></p>
 <div id="dia" style="margin-top:8px"></div>
 <label>Endereço</label><input id="c_end">
 <div class="row"><div><label>Deslocamento</label><select id="desl">
@@ -369,7 +369,7 @@ const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const dOf=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10));
 const HORAS=[];for(let h=7;h<=20;h++)['00','30'].forEach(m=>HORAS.push(String(h).padStart(2,'0')+':'+m));
 const has=k=>sel.some(x=>x.d===k);
-// Dias ocupados lidos da agenda "Netus – Serviços" (guardados neste celular)
+// Dias ocupados lidos da agenda "Netus Automação" (guardados neste celular)
 let BUSY=ls.get('netus_busy',{at:0,map:{}}).map||{};let pendBusy='';
 const busyTxt=k=>(BUSY[k]||[]).join(' · ');
 function diaLinha(x){const d=dOf(x.d);return DIAS[d.getDay()]+', '+d.toLocaleDateString('pt-BR')+' às '+x.t}
@@ -442,10 +442,11 @@ function evts(){if(!sel.length){$('fst').textContent='Escolha pelo menos um dia 
 const gUrl=v=>`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(v.t)}&dates=${v.s}/${v.e}&details=${encodeURIComponent(v.det)}&location=${encodeURIComponent(v.loc)}`;
 function calLinks(v){if(v.length===1){location.href=gUrl(v[0]);return}
   $('fst').innerHTML='<b>Toque em cada dia para adicionar à agenda:</b>'+v.map(x=>`<div style="margin-top:6px"><a href="${gUrl(x)}">📅 ${esc(x.lab)}</a></div>`).join('')}
-// Google Agenda: o site usa uma agenda própria, "Netus – Serviços".
+// Google Agenda: o site usa a agenda "Netus Automação" (conta osmarfreestyle10@gmail.com), a mesma que o agente acompanha.
 // Os eventos criados vão para ela, e só ela marca dias como ocupados (reuniões da agenda principal não contam).
-const CAL_NOME='Netus – Serviços',GAPI='https://www.googleapis.com/calendar/v3';
-const SCOPES='https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+const CAL_NOME='Netus Automação',GAPI='https://www.googleapis.com/calendar/v3';
+const NETUS_CAL_ID='7de7f5224c3c278fd95ad3bdde09c37383854445f01ec8274808d2f6ea0829c1@group.calendar.google.com';
+const SCOPES='https://www.googleapis.com/auth/calendar.events';
 let gTokCli=null,gTok='',gTokExp=0;
 function gsiLoad(){return new Promise((ok,ko)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return ok();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=ok;sc.onerror=()=>ko(new Error('Não carregou o login do Google'));document.head.appendChild(sc)})}
 if(GOOGLE_CLIENT_ID)gsiLoad().catch(()=>{});
@@ -453,14 +454,10 @@ async function gToken(){if(gTok&&Date.now()<gTokExp)return gTok;await gsiLoad();
   callback:r=>{if(r.error)return ko(new Error(r.error));if(!google.accounts.oauth2.hasGrantedAllScopes(r,...SCOPES.split(' ')))return ko(new Error('permissão da agenda não concedida'));gTok=r.access_token;gTokExp=Date.now()+(+r.expires_in||3600)*1000-60000;ok(gTok)},
   error_callback:r=>ko(new Error(r.type||'login cancelado'))});gTokCli.requestAccessToken()})}
 async function gGet(url,tok){const r=await fetch(url,{headers:{Authorization:'Bearer '+tok}});if(!r.ok)throw new Error('erro '+r.status+' na agenda');return r.json()}
-async function netusCal(tok){let id=ls.get('netus_cal_id','');if(id)return id;
-  const l=await gGet(GAPI+'/users/me/calendarList?minAccessRole=owner&maxResults=250',tok);const c=(l.items||[]).find(x=>x.summary===CAL_NOME);
-  if(c)id=c.id;else{const r=await fetch(GAPI+'/calendars',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({summary:CAL_NOME,timeZone:TZ,description:'Serviços agendados pelo Orçamento Netus. Dias com eventos aqui aparecem como ocupados no site.'})});
-    if(!r.ok)throw new Error('erro '+r.status+' ao criar a agenda');id=(await r.json()).id}
-  ls.set('netus_cal_id',id);return id}
+async function netusCal(){return NETUS_CAL_ID}
 async function loadBusy(tok){const id=await netusCal(tok);const ini=new Date();ini.setHours(0,0,0,0);const fim=new Date(ini);fim.setDate(fim.getDate()+365);
   let url=GAPI+'/calendars/'+encodeURIComponent(id)+'/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin='+ini.toISOString()+'&timeMax='+fim.toISOString();
-  let j;try{j=await gGet(url,tok)}catch(e){if(/404/.test(e.message)){ls.set('netus_cal_id','');return loadBusy(tok)}throw e}
+  let j;try{j=await gGet(url,tok)}catch(e){if(/40[34]/.test(e.message))throw new Error('a agenda “'+CAL_NOME+'” não foi encontrada nesta conta Google — entre com osmarfreestyle10@gmail.com');throw e}
   const map={};for(const e of j.items||[]){if(e.status==='cancelled'||e.transparency==='transparent')continue;
     const a=e.start.date?dOf(e.start.date):new Date(e.start.dateTime),b=e.end.date?dOf(e.end.date):new Date(e.end.dateTime);
     const last=e.end.date?new Date(b.getTime()-864e5):new Date(b.getTime()-1);const d=new Date(a);d.setHours(0,0,0,0);
