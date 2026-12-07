@@ -93,6 +93,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <label>Transcrição (pode editar)</label><textarea id="tx" placeholder="O que o cliente for falando aparece aqui…"></textarea>
 <label>Tipo de serviço</label><select id="modo"><option value="auto">Detectar pela fala</option><option value="cabo">Só passagem de cabos (cobrar por ponto)</option><option value="inst">Instalação completa (com peças)</option><option value="obra">Obra (orçar por total de pontos)</option></select>
 <div class="btns"><button class="y" id="gen">Gerar orçamento</button><button class="g" id="clr">Limpar transcrição</button></div>
+<div id="genq"></div>
 </section>
 
 <section class="card" data-step="3" data-nome="Orçamento">
@@ -322,14 +323,30 @@ document.addEventListener('visibilitychange',async()=>{
     if(dead){lg('microfone tinha caído · reabrindo');clearTimeout(ctimer);if(mr){mr.ondataavailable=null;mr.onstop=null;try{mr.state==='recording'&&mr.stop()}catch(e){}}stream=null;if(!(await startW()))stop();return}
     if(!mr||mr.state!=='recording')chunk();else if(Date.now()-chunkAt>35000){clearTimeout(ctimer);try{mr.stop()}catch(e){}}}
   else if(!srAlive){lg('reconhecimento parado · reiniciando');try{startSR()}catch(e){}}});
-$('clr').onclick=()=>{if(confirmBox('clr'))return;$('tx').value='';saveTx()};
+$('clr').onclick=()=>{if(confirmBox('clr'))return;$('tx').value='';saveTx();genLen=0;ls.set('netus_genlen',0)};
 function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t;return false}b.dataset.t=b.textContent;b.dataset.c=1;b.textContent='Toque de novo para confirmar';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent=b.dataset.t}},3000);return true}
 
 // ---- orçamento ----
 $('addsel').innerHTML=CAT.filter(c=>c[0]!=='tecla').map(c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`).join('')+'<option value="_">Item livre…</option>';
 $('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
 let pendGen=false;
-$('gen').onclick=()=>{unstick();if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;items=parse($('tx').value,$('modo').value);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>');$('items').scrollIntoView({behavior:'smooth',block:'center'})};
+$('gen').onclick=()=>{unstick();if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;
+  // Já existe orçamento: perguntar se a conversa nova acrescenta ou substitui
+  if(items.length){const novo=Math.max(0,$('tx').value.length-genLen);
+    $('genq').innerHTML=`<div class="info" style="margin-top:8px">Já existe um orçamento com <b>${items.length} ${items.length>1?'itens':'item'}</b>. O que fazer com os serviços da conversa${novo>20?' nova':''}?
+      <div class="btns" style="margin-top:6px"><button class="y" id="gq_add">Acrescentar ao orçamento</button><button class="g" id="gq_sub">Substituir tudo</button><button class="g" id="gq_no">Cancelar</button></div>
+      <p class="st" style="margin:4px 0 0">Acrescentar mantém os itens e as edições atuais e soma só o que é novo. Substituir refaz a lista a partir da transcrição inteira.</p></div>`;
+    $('gq_add').onclick=()=>doGen('add');$('gq_sub').onclick=()=>doGen('sub');$('gq_no').onclick=()=>{$('genq').innerHTML=''};
+    $('genq').scrollIntoView({behavior:'smooth',block:'center'});return}
+  doGen('sub')};
+// genLen: tamanho da transcrição na última geração (para saber o que é conversa nova)
+let genLen=+ls.get('netus_genlen',0)||0;
+function doGen(how){$('genq').innerHTML='';const tx=$('tx').value,mode=$('modo').value;let n0=items.length;
+  if(how==='add'){const novo=tx.length-genLen>20?tx.slice(genLen):tx;const key=i=>i.id+'|'+i.nome;const tem=new Set(items.map(key));
+    const add=parse(novo,mode).filter(i=>novo!==tx||!tem.has(key(i)));items=items.concat(add);
+    render();$('totais').insertAdjacentHTML('afterbegin',`<p class="flag">${add.length?`➕ ${add.length} ${add.length>1?'itens acrescentados':'item acrescentado'} ao orçamento.`:'Nenhum serviço novo encontrado na conversa.'}</p>`)}
+  else{items=parse(tx,mode);render();if(!items.length)$('totais').insertAdjacentHTML('afterbegin','<p class="flag">Nenhum serviço reconhecido. Adicione manualmente abaixo.</p>')}
+  genLen=tx.length;ls.set('netus_genlen',genLen);$('items').scrollIntoView({behavior:'smooth',block:'center'})}
 const rnd=v=>$('rnd').checked?Math.ceil(v/5)*5:v;
 function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const lab=sub>0?Math.max(sub,100):0;
   const uo=$('urg').selectedOptions[0];const up=uo?+(uo.dataset.p||0):0;const ul=up?uo.textContent:'';const urg=lab*up/100;const d=$('desl').value==='x'?(+$('deslx').value||0):+$('desl').value;
@@ -352,7 +369,7 @@ function urgHint(){const el=$('urghint');if(!el||typeof sel==='undefined')return
   else if(u==='sab'&&!sab)m='Urgência “Sábado” escolhida, mas nenhum sábado no calendário. Confira.';
   else if((u==='sab'||u==='dom')&&sel.length>1&&sel.some(x=>dOf(x.d).getDay()%6!==0))m='Atenção: o adicional é aplicado sobre a mão de obra inteira, e há dias de semana entre os dias escolhidos.';
   el.innerHTML=m?`<p class="hint">${m}</p>`:''}
-$('modo').onchange=()=>{if($('tx').value.trim()&&items.length)$('gen').click()};
+$('modo').onchange=()=>{if($('tx').value.trim()&&items.length)doGen('sub')};
 $('desl').onchange=()=>{$('deslx').style.display=$('desl').value==='x'?'block':'none';totals()};
 
 // ---- assinaturas ----
@@ -504,7 +521,7 @@ function load(o,noScroll){F.forEach(f=>$(f).value=o[f]??'');if(/^(30|50|100)$/.t
 function hist(){const h=ls.get('netus_hist',[]);$('hist').innerHTML=h.map((o,k)=>`<div><span><b>${esc(o.c_nome||'Sem nome')}</b><br><small>${new Date(o.quando).toLocaleDateString('pt-BR')} · ${esc(o.c_end||'')}</small></span><span><button class="g" data-open="${k}">Abrir</button> <button class="x" data-rm="${k}">✕</button></span></div>`).join('')||'<p class="st">Nenhum orçamento salvo.</p>'}
 $('hist').onclick=e=>{const h=ls.get('netus_hist',[]);if(e.target.dataset.open!=null)load(h[e.target.dataset.open]);if(e.target.dataset.rm!=null){h.splice(e.target.dataset.rm,1);ls.set('netus_hist',h);hist()}};
 $('save').onclick=()=>{const h=ls.get('netus_hist',[]);h.unshift(snap());ls.set('netus_hist',h.slice(0,100));hist();$('fst').textContent='Salvo no histórico deste celular.'};
-$('novo').onclick=()=>{if(confirmBox('novo'))return;ls.set('netus_draft',null);F.forEach(f=>$(f).value='');$('desl').value='0';$('urg').value='0';$('abat').value='0';$('tx').value='';saveTx();items=[];P1.clear();$('desl').onchange();dpFrom();render()};
+$('novo').onclick=()=>{if(confirmBox('novo'))return;ls.set('netus_draft',null);genLen=0;ls.set('netus_genlen',0);F.forEach(f=>$(f).value='');$('desl').value='0';$('urg').value='0';$('abat').value='0';$('tx').value='';saveTx();items=[];P1.clear();$('desl').onchange();dpFrom();render()};
 // ---- rascunho automático ----
 let dTimer=null,ready=false;
 function saveDraft(){if(!ready)return;clearTimeout(dTimer);dTimer=setTimeout(()=>{const o=snap();o.sig=P1.signed?cv.toDataURL('image/png'):'';ls.set('netus_draft',o);
