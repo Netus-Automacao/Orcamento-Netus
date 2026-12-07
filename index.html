@@ -91,7 +91,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <p class="st" id="gmode"></p>
 <div id="interim"></div><div id="dbg" class="st" style="font-size:12px;font-family:monospace;white-space:pre-wrap"></div>
 <label>Transcrição (pode editar)</label><textarea id="tx" placeholder="O que o cliente for falando aparece aqui…"></textarea>
-<label>Tipo de serviço</label><select id="modo"><option value="auto">Detectar pela fala</option><option value="cabo">Só passagem de cabos (cobrar por ponto)</option><option value="inst">Instalação completa (com peças)</option></select>
+<label>Tipo de serviço</label><select id="modo"><option value="auto">Detectar pela fala</option><option value="cabo">Só passagem de cabos (cobrar por ponto)</option><option value="inst">Instalação completa (com peças)</option><option value="obra">Obra (orçar por total de pontos)</option></select>
 <div class="btns"><button class="y" id="gen">Gerar orçamento</button><button class="g" id="clr">Limpar transcrição</button></div>
 </section>
 
@@ -194,10 +194,23 @@ const PONTO={tomada:'tomada',tomada_n:'tomada',tom220:'tomada 220 V',tecla:'tecl
 const AUTO=new Set(['lamp_rgb','lamp','fita','dimmer','int_smart','ir_ar','tv','eletro','portao','fechadura','escada','mesh']);
 const NUM={um:1,uma:1,dois:2,duas:2,'três':3,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10};
 const ROOMS=['quarto de casal','quarto','sala','cozinha','banheiro','garagem','churrasqueira','lavanderia','varanda','escritório','corredor','entrada','quintal','área'];
-function qtyBefore(t,pos){const s=t.slice(Math.max(0,pos-22),pos);const m=[...s.matchAll(/\b(\d+|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\b(?!\s*(a\b|amp|v\b|volts?|w\b|watts?|mm|metros?|m\b))/g)].filter(x=>!['110','127','220'].includes(x[1])).pop();if(!m)return 1;const v=m[1];return /^\d+$/.test(v)?Math.min(+v,50):NUM[v]||1}
+const UNICO=new Set(['escada','quadro','cooktop','mesh','alexa','defeito']);
+const AMP=new Set(['6','10','13','16','20','25','32','40','50','63','70','80','100','125']);
+function qtyBefore(t,pos,id){let s=t.slice(Math.max(0,pos-22),pos);const cut=Math.max(s.lastIndexOf('.'),s.lastIndexOf('?'),s.lastIndexOf('!'),s.lastIndexOf(';'),s.lastIndexOf(':'));if(cut>=0)s=s.slice(cut+1);const m=[...s.matchAll(/\b(\d+|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\b(?!\s*(a\b|amp|v\b|volts?|w\b|watts?|mm|metros?|m\b))/g)].filter(x=>!['110','127','220'].includes(x[1])&&!(AMP.has(x[1])&&(/^(disj|dr|dps|quadro)$/.test(id)||/(disjuntor|\bdr|\bde|amperes?)\s*$/.test(t.slice(Math.max(0,pos-s.length+x.index-14),pos-s.length+x.index))))).pop();if(!m)return 1;const v=m[1];return /^\d+$/.test(v)?Math.min(+v,50):NUM[v]||1}
+function obraParse(t,pts){const N=pts.length?Math.max(...pts):0;const out=[];const tem=id=>{const c=BYID[id];return c&&c[3]&&new RegExp(c[3].source).test(t)};
+  if(N)out.push({id:'cabo_pt',nome:`Passagem de fiação — ${N} pontos (teclas, tomadas e luzes)`,q:N,v:BYID.cabo_pt[2],flag:'Total de pontos combinado na visita — confira a contagem'});
+  if(tem('escada'))out.push({id:'escada',nome:BYID.escada[1],q:1,v:BYID.escada[2],flag:BYID.escada[6]});
+  if(tem('fita'))out.push({id:'fita',nome:BYID.fita[1],q:1,v:BYID.fita[2],flag:'Ajuste se houver mais de um trecho de LED'});
+  if(tem('quadro')){const m=t.match(/\b(dois|duas|tr[eê]s|quatro|[2-4]) quadros\b/);const q=m?(/^\d$/.test(m[1])?+m[1]:NUM[m[1]]||1):1;out.push({id:'quadro',nome:'Quadro de distribuição (montagem/revisão)',q,v:BYID.quadro[2],flag:'Valor de revisão — ajuste se for montagem completa'})}
+  if(tem('cooktop'))out.push({id:'cooktop',nome:BYID.cooktop[1],q:1,v:BYID.cooktop[2],flag:''});
+  return out}
 function roomAt(t,pos){let best='',bp=-1;for(const r of ROOMS){const i=t.lastIndexOf(r,pos);if(i>bp&&i>pos-220){bp=i;best=r}}return best}
 function parse(raw,mode='auto'){
   const t=' '+raw.toLowerCase().replace(/\s+/g,' ')+' ';
+  // Obra: se a conversa fecha um total de pontos (ex.: "80 pontos"), o orçamento é por ponto,
+  // e tomadas, teclas, disjuntores e luzes citados durante a conversa já estão dentro desses pontos.
+  const pts=[...t.matchAll(/\b(\d{1,3}) pontos?\b/g)].map(x=>+x[1]).filter(n=>n>=10&&n<=400);
+  if(mode==='obra'||(mode==='auto'&&pts.length&&Math.max(...pts)>=15))return obraParse(t,pts);
   const used=[];const hits=[];
   const free=(a,b)=>!used.some(([x,y])=>a<y&&b>x);
   for(const c of CAT){if(!c[3])continue;
@@ -208,7 +221,7 @@ function parse(raw,mode='auto'){
       if(c[0]==='lustre'&&/dimeriz|dimmer/.test(t.slice(a,a+120)))continue;
       if(c[0]==='tv'&&/ar[- ]condicionado/.test(t.slice(a-5,a+40)))continue;
       used.push([a,b]);
-      let id=c[0],q=qtyBefore(t,a);const ctx=t.slice(a,a+60),pre=t.slice(Math.max(0,a-30),a);
+      let id=c[0],q=qtyBefore(t,a,c[0]);const ctx=t.slice(a,a+60),pre=t.slice(Math.max(0,a-30),a);
       if(id==='tomada'){const novo=/mais|nov|instal|coloc|quero/.test(pre+ctx);
         if(/220/.test(ctx)){const n220=q>1&&/uma? (vai ser |de )?220/.test(ctx)?1:q;
           if(n220<q)hits.push({id:novo?'tomada_n':'tomada',q:q-n220,pos:a});hits.push({id:'tom220',q:n220,pos:a});continue}
@@ -222,7 +235,7 @@ function parse(raw,mode='auto'){
   for(const h of hits)if(h.id==='cabo'&&hits.some(x=>x.cabo&&Math.abs(x.pos-h.pos)<220))h.drop=true;
   const out=[];
   for(const h of hits.sort((a,b)=>a.pos-b.pos)){if(h.drop)continue;if(h.id==='tecla')h.id='interr';const room=roomAt(t,h.pos);
-    const prev=out.find(o=>o.id===h.id&&!!o.cabo===!!h.cabo&&o.room===room&&h.pos-o.pos<160);
+    const prev=out.find(o=>o.id===h.id&&!!o.cabo===!!h.cabo&&(o.room===room||UNICO.has(h.id)));
     if(prev){prev.q=Math.max(prev.q,h.q);continue}
     out.push({id:h.id,q:h.q,room,pos:h.pos,cabo:h.cabo})}
   if(out.some(o=>AUTO.has(o.id)&&!o.cabo))out.push({id:'alexa',q:1,room:''});
@@ -324,7 +337,7 @@ function calc(){const sub=items.reduce((s,i)=>s+rnd(+i.v||0)*(+i.q||0),0);const 
 function render(){
   $('items').innerHTML=items.map((i,k)=>`<tr><td><input data-k="${k}" data-f="nome" value="${esc(i.nome)}">${i.flag?`<div class="flag">⚠ ${esc(i.flag)}</div>`:''}</td><td class="n"><input data-k="${k}" data-f="q" type="number" inputmode="numeric" value="${i.q}"></td><td class="v"><input data-k="${k}" data-f="v" type="number" inputmode="decimal" value="${i.v}"></td><td><button class="x" data-del="${k}">✕</button></td></tr>`).join('');
   totals();lists();saveDraft()}
-function totals(){const c=calc();$('totais').innerHTML=`<div class="tot"><span>Mão de obra</span><span>${brl(c.sub)}</span></div>`+(c.lab>c.sub?`<div class="tot"><span>Ajuste para o mínimo de R$ 100,00</span><span>${brl(c.lab-c.sub)}</span></div>`:'')+(c.urg?`<div class="tot"><span>Adicional: ${esc(c.ul)}</span><span>${brl(c.urg)}</span></div>`:'')+`<div class="tot"><span>Deslocamento</span><span>${c.d?brl(c.d):'Incluso'}</span></div>`+(c.ab?`<div class="tot"><span>Visita abatida</span><span>− ${brl(c.ab)}</span></div>`:'')+`<div class="tot big"><span>Total</span><span>${brl(c.tot)}</span></div>`;urgHint()}
+function totals(){const c=calc();$('totais').innerHTML=`<div class="tot"><span>Mão de obra</span><span>${brl(c.sub)}</span></div>`+(c.lab>c.sub?`<div class="tot"><span>Ajuste para o mínimo de R$ 100,00</span><span>${brl(c.lab-c.sub)}</span></div>`:'')+(c.urg?`<div class="tot"><span>Adicional: ${esc(c.ul)}</span><span>${brl(c.urg)}</span></div>`:'')+`<div class="tot"><span>Deslocamento</span><span>${c.d?brl(c.d):'Incluso'}</span></div>`+(c.ab?`<div class="tot"><span>Visita abatida</span><span>− ${brl(c.ab)}</span></div>`:'')+`<div class="tot big"><span>Total</span><span>${brl(c.tot)}</span></div>`+(items.length>25||c.tot>5000?`<p class="hint">⚠ Orçamento grande (${items.length} itens, ${brl(c.tot)}). Confira as quantidades antes de enviar ao cliente.</p>`:'');urgHint()}
 function lists(){const mat=new Map(),fer=new Set(BASE_TOOLS);for(const i of items){const c=BYID[i.id];if(!c)continue;if(c[4])mat.set(c[4],(mat.get(c[4])||0)+(+i.q||0));if(c[5])c[5].split(', ').forEach(f=>fer.add(f))}
   $('mat').innerHTML=[...mat].map(([m,q])=>`<li>${q}× ${esc(m)}</li>`).join('')||'<li class="st" style="list-style:none;margin-left:-20px">Nenhum material informado</li>';$('ferr').innerHTML=[...fer].map(f=>`<li>${esc(f)}</li>`).join('')}
 $('items').addEventListener('input',e=>{const k=e.target.dataset.k;if(k==null)return;const f=e.target.dataset.f;items[k][f]=f==='nome'?e.target.value:+e.target.value;totals();if(f==='q')lists()});
