@@ -101,6 +101,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <p class="info">ℹ <b>Valor mínimo por atendimento: R$ 100,00</b> de mão de obra. Se os serviços somarem menos que isso, o total é completado até R$ 100,00 e aparece a linha <b>“Ajuste para o mínimo de R$ 100,00”</b>.</p>
 <table><thead><tr><th>Serviço</th><th>Qtd</th><th>Unit. R$</th><th></th></tr></thead><tbody id="items"></tbody></table>
 <div class="btns" style="align-items:center"><select id="addsel" style="flex:1"></select><button class="g" id="add">+ Adicionar</button></div>
+<div id="livre"></div>
 <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rnd" style="width:auto"> Arredondar valores para múltiplo de R$ 5</label>
 <label>Abater visita já paga (R$)</label><input id="abat" type="number" value="0">
 <div id="totais" style="margin-top:10px"></div>
@@ -129,7 +130,7 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <section class="card" data-step="5" data-nome="Finalização">
 <h2><span class="passo">PASSO 5 DE 5</span>5. Finalizar</h2>
 <div class="btns">
-<button class="y" id="pdf">Enviar PDF (WhatsApp)</button>
+<button class="y" id="pdf">Enviar PDF pelo WhatsApp</button>
 <button id="cal">Google Agenda</button>
 <button class="g" id="ics">Baixar evento (.ics)</button>
 <button class="g" id="save">Salvar no histórico</button>
@@ -149,8 +150,8 @@ header b,header small{white-space:nowrap}@media(max-width:520px){header small{di
 <script id="engine">
 const CAT=[
 // id, nome, preço, regex, material, ferramentas, flag
-['lamp_rgb','Lâmpada inteligente RGB (instalar e configurar)',44,/l[aâ]mpadas?[^.]{0,45}?\b(cor|cores|rgb|colorida)/,'Lâmpada inteligente RGB Wi-Fi','',''],
-['lamp','Lâmpada inteligente (instalar e configurar)',44,/l[aâ]mpadas? (inteligentes?|smart|wi-?fi)/,'Lâmpada inteligente Wi-Fi','',''],
+['lamp_rgb','Lâmpada inteligente colorida RGB (instalar e configurar)',44,/l[aâ]mpadas?[^.]{0,45}?\b(cor|cores|rgb|colorida)/,'Lâmpada inteligente RGB Wi-Fi','',''],
+['lamp','Lâmpada inteligente branca (instalar e configurar)',44,/l[aâ]mpadas? (inteligentes?|smart|wi-?fi)/,'Lâmpada inteligente branca Wi-Fi','',''],
 ['fita','Fita LED 12 V c/ fonte e controlador (até 3 m)',165,/fitas? (de )?led/,'Fita LED 12 V + fonte 12 V + controlador Wi-Fi','Ferro de solda','+ R$ 27,50/m acima de 3 m'],
 ['dimmer','Dimmer inteligente (lustre/iluminação)',132,/dimeriz|dimmer/,'Módulo dimmer Wi-Fi + lâmpadas dimerizáveis','',''],
 ['int_smart','Interruptor/módulo inteligente',110,/(interruptor|m[oó]dulo)(es)? (inteligente|smart|wi-?fi|touch)/,'Interruptor ou módulo inteligente Wi-Fi','','Exige neutro na caixa'],
@@ -161,12 +162,12 @@ const CAT=[
 ['fechadura','Fechadura digital/biométrica (sobrepor)',275,/fechadura|tranca/,'Fechadura digital com biometria e app','Furadeira, serra copo, formão','R$ 440 se embutir/ajustar porta'],
 ['escada','Escada inteligente (até 10 degraus)',440,/escada/,'Kit escada: sensores + iluminação por degrau + controlador','Furadeira, passa-fio','R$ 44/degrau acima de 10 — confirmar nº de degraus'],
 ['rede','Ponto de rede (passar cabo e crimpar)',132,/cabos? de rede|ponto de rede|rj ?45/,'Cabo de rede Cat6 + conectores RJ45/tomada de rede','Alicate de crimpar, testador de cabo, passa-fio','Confirmar eletroduto livre'],
-['trocafio','Troca de fiação (por ponto)',150,/troc\w* (d[ae] |a |os |o )?(fia[cç][aã]o|fios?|cabos?)(?! de rede)/,'Cabo/fio novo (bitola conforme o circuito)','Passa-fio, guia','R$ 150–250 conforme o ponto'],
-['cabo','Passagem de fiação em eletroduto (por ponto)',100,/(pass[aeo]\w*|pux[ae]\w*|enfi[ae]\w*)( d[eo]s?| o| os| a| as| um| uns| mais)?( \S+)? (cabos?|fios?|fia[cç][aã]o)(?! de rede)/,'Cabo/fio (bitola conforme o circuito)','Passa-fio, guia, lubrificante para cabos','R$ 100–150/ponto conforme distância'],
+['trocafio','Troca de fiação (por ponto)',150,/troc\w* (d[ae] |a |os |o )?(fia[cç][aã]o|fios?|cabos?)(?! de rede)/,'Cabo/fio novo (bitola conforme o circuito)','Passa-fio','R$ 150–250 conforme o ponto'],
+['cabo','Passagem de fiação em eletroduto (por ponto)',100,/(pass[aeo]\w*|pux[ae]\w*|enfi[ae]\w*)( d[eo]s?| o| os| a| as| um| uns| mais)?( \S+)? (cabos?|fios?|fia[cç][aã]o)(?! de rede)/,'Cabo/fio (bitola conforme o circuito)','Passa-fio, Lubrificante para cabos','R$ 100–150/ponto conforme distância'],
 ['mesh','Roteador/mesh (instalar e configurar)',132,/roteador|repetidor|\bmesh\b|\bhub\b/,'Roteador ou kit mesh','',''],
 ['chuveiro','Troca de chuveiro',120,/chuveiro/,'Chuveiro','',''],
-['tomada_n','Tomada nova 127 V (ponto novo)',200,null,'Tomada, fio, caixa e eletroduto','Furadeira, passa-fio',''],
-['tom220','Tomada nova 220 V (ponto novo)',300,null,'Tomada 220 V, fio, caixa e eletroduto','Furadeira, passa-fio','Confirmar se precisa circuito novo'],
+['tomada_n','Tomada nova 127 V (ponto novo)',200,null,'Tomada 10 A (127 V), fio, caixa e eletroduto','Furadeira, passa-fio',''],
+['tom220','Tomada nova 220 V (ponto novo)',300,null,'Tomada 20 A (220 V), fio, caixa e eletroduto','Furadeira, passa-fio','Confirmar se precisa circuito novo'],
 ['tomada','Troca de tomada',70,/tomadas?/,'Tomada','',''],
 ['paralelo','Interruptor paralelo (por ponto)',100,/paralelo/,'Interruptor paralelo','',''],
 ['intermed','Interruptor intermediário',130,/intermedi[aá]rio/,'Interruptor intermediário','',''],
@@ -186,7 +187,7 @@ const CAT=[
 ['quadro','Revisão de quadro',250,/quadro/,'','',''],
 ['cooktop','Ponto forno/cooktop',400,/cooktop|forno el[eé]trico/,'Cabo, disjuntor e tomada adequados','',''],
 ['defeito','Defeito / curto (diagnóstico)',200,/curto|n[aã]o funciona|parou de funcionar|desarma/,'','','Valor inicial'],
-['cabo_pt','Passagem de fiação em eletroduto (por ponto)',100,null,'Cabo/fio (bitola conforme o circuito)','Passa-fio, guia, lubrificante para cabos','R$ 100–150/ponto conforme distância'],
+['cabo_pt','Passagem de fiação em eletroduto (por ponto)',100,null,'Cabo/fio (bitola conforme o circuito)','Passa-fio, Lubrificante para cabos','R$ 100–150/ponto conforme distância'],
 ['hora','Hora técnica',120,/hora t[eé]cnica/,'','',''],
 ['hora_esp','Hora especializada',150,null,'','',''],
 ['alexa','Configuração da Alexa (rotinas e cenas)',110,null,'Alexa (se o cliente não tiver)','',''],
@@ -400,9 +401,14 @@ function confirmBox(k){const b=$(k);if(b.dataset.c){delete b.dataset.c;b.textCon
 // ---- orçamento ----
 $('addsel').innerHTML=(()=>{const opt=c=>`<option value="${c[0]}">${esc(c[1])} — ${brl(c[2])}</option>`;const gs=[...new Set(CAT.filter(c=>c[7]).map(c=>c[7]))];
   return `<optgroup label="Serviços Netus">${CAT.filter(c=>c[0]!=='tecla'&&c[0]!=='cabo'&&!c[7]).map(opt).join('')}</optgroup>`+gs.map(g=>`<optgroup label="${esc(g)}">${CAT.filter(c=>c[7]===g).map(opt).join('')}</optgroup>`).join('')})()+'<option value="_">Item livre…</option>';
-$('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];items.push(c?{id,nome:c[1],q:1,v:c[2],flag:c[6]}:{id:'_',nome:'Serviço',q:1,v:0,flag:''});render()};
+$('add').onclick=()=>{const id=$('addsel').value;const c=BYID[id];
+  if(!c){$('livre').innerHTML=`<div class="info" style="margin-top:8px"><b>Item livre</b><input id="lv_nome" placeholder="Descrição do serviço" style="margin-top:6px"><div class="btns" style="align-items:center;margin-top:6px"><input id="lv_q" type="number" inputmode="numeric" value="1" style="width:70px" aria-label="Quantidade"><input id="lv_v" type="number" inputmode="decimal" placeholder="Valor unitário (R$)" style="flex:1"></div><div class="btns" style="margin-top:6px"><button class="y" id="lv_ok">Adicionar item</button><button class="g" id="lv_no">Cancelar</button></div><p class="st" id="lv_st" style="margin:4px 0 0"></p></div>`;
+    $('lv_nome').focus();$('lv_no').onclick=()=>{$('livre').innerHTML=''};
+    $('lv_ok').onclick=()=>{const n=$('lv_nome').value.trim(),v=+$('lv_v').value,q=+$('lv_q').value||1;if(!n||!(v>0)){$('lv_st').textContent='Preencha a descrição e um valor maior que zero.';return}
+      items.push({id:'_',nome:n,q,v,flag:''});$('livre').innerHTML='';render()};return}
+  items.push({id,nome:c[1],q:1,v:c[2],flag:c[6]});render()};
 let pendGen=false;
-$('gen').onclick=()=>{unstick();if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;
+$('gen').onclick=()=>{unstick();if(!on&&!$('tx').value.trim()){$('genq').innerHTML='<p class="hint">Não há transcrição para gerar. Grave a visita ou escreva os serviços no campo de transcrição. Para montar à mão, use “+ Adicionar” no Passo 3.</p>';return}if(on)stop();if(on===false&&(Q.length||busy||(mr&&mr.state==='recording')||stream)){pendGen=true;$('rst').textContent='⏳ Terminando de transcrever… o orçamento será gerado sozinho em seguida.';return}pendGen=false;
   // Já existe orçamento: perguntar se a conversa nova acrescenta ou substitui
   if(items.length){const novo=Math.max(0,$('tx').value.length-genLen);
     $('genq').innerHTML=`<div class="info" style="margin-top:8px">Já existe um orçamento com <b>${items.length} ${items.length>1?'itens':'item'}</b>. O que fazer com os serviços da conversa${novo>20?' nova':''}?
@@ -427,8 +433,19 @@ function render(){
   $('items').innerHTML=items.map((i,k)=>`<tr><td><input data-k="${k}" data-f="nome" value="${esc(i.nome)}">${i.flag?`<div class="flag">⚠ ${esc(i.flag)}</div>`:''}</td><td class="n"><input data-k="${k}" data-f="q" type="number" inputmode="numeric" value="${i.q}"></td><td class="v"><input data-k="${k}" data-f="v" type="number" inputmode="decimal" value="${i.v}"></td><td><button class="x" data-del="${k}">✕</button></td></tr>`).join('');
   totals();lists();saveDraft()}
 function totals(){const c=calc();$('totais').innerHTML=`<div class="tot"><span>Mão de obra</span><span>${brl(c.sub)}</span></div>`+(c.lab>c.sub?`<div class="tot"><span>Ajuste para o mínimo de R$ 100,00</span><span>${brl(c.lab-c.sub)}</span></div>`:'')+(c.urg?`<div class="tot"><span>Adicional: ${esc(c.ul)}</span><span>${brl(c.urg)}</span></div>`:'')+`<div class="tot"><span>Deslocamento</span><span>${c.d?brl(c.d):'Incluso'}</span></div>`+(c.ab?`<div class="tot"><span>Visita abatida</span><span>− ${brl(c.ab)}</span></div>`:'')+`<div class="tot big"><span>Total</span><span>${brl(c.tot)}</span></div>`+(items.length>25||c.tot>5000?`<p class="hint">⚠ Orçamento grande (${items.length} itens, ${brl(c.tot)}). Confira as quantidades antes de enviar ao cliente.</p>`:'');urgHint()}
-function lists(){const mat=new Map(),fer=new Set(BASE_TOOLS);for(const i of items){const c=BYID[i.id];if(!c)continue;if(c[4])mat.set(c[4],(mat.get(c[4])||0)+(+i.q||0));if(c[5])c[5].split(', ').forEach(f=>fer.add(f))}
-  $('mat').innerHTML=[...mat].map(([m,q])=>`<li>${q}× ${esc(m)}</li>`).join('')||'<li class="st" style="list-style:none;margin-left:-20px">Nenhum material informado</li>';$('ferr').innerHTML=[...fer].map(f=>`<li>${esc(f)}</li>`).join('')}
+// Material: unidade certa por item (metros, pontos ou peças). Itens do SINAPI usam a própria descrição.
+const POR_PONTO=new Set(['cabo','cabo_pt','trocafio']);
+function matDe(i,c){const q=+i.q||0;if(!q)return null;
+  if(POR_PONTO.has(i.id))return{k:'Cabo/fio (bitola conforme o circuito) — metragem a medir no local',q,u:' ponto'};
+  if(/por metro/.test(c[1]))return{k:c[1].replace(/\s*\((passar, )?por metro\)/,'').replace(/ em (parede|laje|forro)$/,''),q,u:' m'};
+  if(c[4])return{k:c[4],q,u:'×'};
+  if(c[7])return{k:/^Entrada de energia/.test(c[1])?c[1].replace(/\s*\(.*\)$/,'')+' — kit padrão Copel (caixa, cabos, disjuntor)':c[1].replace(/\s*\((instalar|novo|em quadro novo|conjunto|substituir|cravar e ligar)\)/,'').replace(/ em ponto pronto/,''),q,u:'×'};
+  return null}
+const fmtMat=(m,q,u)=>u==='×'?`${q}× ${esc(m)}`:u===' m'?`${q} m — ${esc(m)}`:`${esc(m)} (${q} ponto${q>1?'s':''})`;
+function lists(){const mat=new Map(),fer=new Map();BASE_TOOLS.forEach(f=>fer.set(f.toLowerCase(),f));
+  for(const i of items){const c=BYID[i.id];if(!c)continue;const m=matDe(i,c);if(m){const k=m.k+'|'+m.u;const o=mat.get(k)||{m:m.k,u:m.u,q:0};o.q+=m.q;mat.set(k,o)}
+    if(c[5])c[5].split(',').map(f=>f.trim()).filter(Boolean).forEach(f=>{const n=f[0].toUpperCase()+f.slice(1);if(!fer.has(n.toLowerCase()))fer.set(n.toLowerCase(),n)})}
+  $('mat').innerHTML=[...mat.values()].map(o=>`<li>${fmtMat(o.m,o.q,o.u)}</li>`).join('')||'<li class="st" style="list-style:none;margin-left:-20px">Nenhum material informado</li>';$('ferr').innerHTML=[...fer.values()].map(f=>`<li>${esc(f)}</li>`).join('')}
 $('items').addEventListener('input',e=>{const k=e.target.dataset.k;if(k==null)return;const f=e.target.dataset.f;items[k][f]=f==='nome'?e.target.value:+e.target.value;totals();if(f==='q')lists()});
 $('items').addEventListener('click',e=>{const k=e.target.dataset.del;if(k!=null){items.splice(k,1);render()}});
 ['urg','abat','rnd','deslx'].forEach(id=>$(id).addEventListener('input',totals));
@@ -449,11 +466,12 @@ function pad(cv){const cx=cv.getContext('2d');const P={signed:false,cv};let draw
   P.fit=()=>{const r=cv.getBoundingClientRect();if(r.width<10)return;const img=P.signed?cv.toDataURL():null;cv.width=r.width*2;cv.height=r.height*2;cx.setTransform(2,0,0,2,0,0);cx.lineWidth=2.2;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#0b1f4a';if(img)P.draw(img)};
   P.draw=src=>{const im=new Image();im.onload=()=>{const r=cv.getBoundingClientRect();cx.drawImage(im,0,0,r.width,r.height)};im.src=src;P.signed=true};
   P.clear=()=>{P.signed=false;cx.clearRect(0,0,cv.width,cv.height)};
+  P.ready=()=>cv.getBoundingClientRect().width>=10;
   const pt=e=>{const r=cv.getBoundingClientRect(),p=e.touches?e.touches[0]:e;return[p.clientX-r.left,p.clientY-r.top]};
   const down=e=>{e.preventDefault();if(cv.width<20)P.fit();drawing=true;P.signed=true;cx.beginPath();cx.moveTo(...pt(e))};
   const move=e=>{if(!drawing)return;e.preventDefault();cx.lineTo(...pt(e));cx.stroke()};
-  cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',()=>drawing=false);
-  cv.addEventListener('mousedown',down);cv.addEventListener('mousemove',move);addEventListener('mouseup',()=>drawing=false);
+  cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',()=>{if(drawing){drawing=false;cv.dispatchEvent(new Event('sigend'))}});
+  cv.addEventListener('mousedown',down);cv.addEventListener('mousemove',move);addEventListener('mouseup',()=>{if(drawing){drawing=false;cv.dispatchEvent(new Event('sigend'))}});
   new ResizeObserver(()=>P.fit()).observe(cv);return P}
 const P1=pad($('sig')),P2=pad($('sig2'));const cv=$('sig');
 $('sigclr').onclick=()=>P1.clear();
@@ -529,9 +547,10 @@ function fname(){return 'Orcamento_Netus_'+($('c_nome').value||'cliente').trim()
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 $('pdf').onclick=async()=>{if(!items.length){$('fst').textContent='Gere ou adicione itens antes.';return}
   const blob=buildPDF().output('blob');const file=new File([blob],fname(),{type:'application/pdf'});
-  const msg=`Olá ${$('c_nome').value.split(' ')[0]||''}! Segue o orçamento da Netus Automação e Elétrica. Total: ${brl(calc().tot)}.`;
+  const nm=(()=>{const t=$('c_nome').value.trim();if(!t)return '';const p=t.split(/\s+[—–-]\s+/);return p.length>1?p[p.length-1]:t.split(/\s+/)[0]})();
+  const msg=`Olá${nm?', '+nm:''}! Segue o orçamento da Netus Automação e Elétrica. Total: ${brl(calc().tot)}.`;
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:msg});$('fst').textContent='Escolha o WhatsApp na lista de compartilhamento.';return}catch(e){if(e.name==='AbortError')return}}
-  dl(blob,fname());const tel=$('c_tel').value.replace(/\D/g,'');$('fst').innerHTML=`PDF baixado. <a href="https://wa.me/${tel.length>=10?'55'+tel.replace(/^55/,''):''}?text=${encodeURIComponent(msg)}">Abrir WhatsApp do cliente</a> e anexe o PDF.`};
+  dl(blob,fname());const tel=$('c_tel').value.replace(/\D/g,'');$('fst').innerHTML=`Este navegador não envia arquivo direto para o WhatsApp (no celular, o botão abre a lista de compartilhamento). O PDF foi baixado: <a href="https://wa.me/${tel.length>=10?'55'+tel.replace(/^55/,''):''}?text=${encodeURIComponent(msg)}">abra o WhatsApp do cliente</a> e anexe o arquivo.`};
 
 // ---- agenda ----
 // ID do cliente OAuth (Google Cloud > APIs e serviços > Credenciais > Aplicativo da Web). Vazio = um link por dia.
@@ -596,20 +615,23 @@ $('save').onclick=()=>{const h=ls.get('netus_hist',[]);h.unshift(snap());ls.set(
 $('novo').onclick=()=>{if(confirmBox('novo'))return;ls.set('netus_draft',null);genLen=0;ls.set('netus_genlen',0);F.forEach(f=>$(f).value='');$('desl').value='0';$('urg').value='0';$('abat').value='0';$('tx').value='';saveTx();items=[];P1.clear();$('desl').onchange();dpFrom();render()};
 // ---- rascunho automático ----
 let dTimer=null,ready=false;
-function saveDraft(){if(!ready)return;clearTimeout(dTimer);dTimer=setTimeout(()=>{const o=snap();o.sig=P1.signed?cv.toDataURL('image/png'):'';ls.set('netus_draft',o);
-  $('salvo').textContent='💾 Salvo · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})},400)}
+let sigRestoring=false;
+function saveDraft(now){if(!ready)return;passoAtual();clearTimeout(dTimer);const go=()=>{const o=snap();const old=ls.get('netus_draft',{});o.sig=sigRestoring?(old.sig||''):(P1.signed?cv.toDataURL('image/png'):'');ls.set('netus_draft',o);passoAtual();
+  $('salvo').textContent='💾 Salvo · '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};if(now===true)go();else dTimer=setTimeout(go,400)}
 document.addEventListener('input',e=>{if(!e.target.closest('#cfg'))saveDraft()});document.addEventListener('change',e=>{if(!e.target.closest('#cfg'))saveDraft()});
-cv.addEventListener('touchend',saveDraft);cv.addEventListener('mouseup',saveDraft);$('sigclr').addEventListener('click',saveDraft);
+cv.addEventListener('sigend',()=>saveDraft(true));$('sigclr').addEventListener('click',()=>saveDraft(true));
+addEventListener('pagehide',()=>saveDraft(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraft(true)});
 const D=ls.get('netus_draft',null);
-if(D&&(D.c_nome||D.c_tel||D.c_end||(D.items&&D.items.length)||D.tx||D.c_data)){load(D,true);if(D.sig)setTimeout(()=>{P1.fit();P1.draw(D.sig)},300);
+if(D&&(D.c_nome||D.c_tel||D.c_end||(D.items&&D.items.length)||D.tx||D.c_data)){load(D,true);if(D.sig){sigRestoring=true;let n=0;const tryRestore=()=>{if(!P1.ready()&&n++<40)return setTimeout(tryRestore,150);P1.fit();P1.draw(D.sig);setTimeout(()=>{sigRestoring=false},600)};setTimeout(tryRestore,300)}
   setTimeout(()=>{$('salvo').textContent='💾 Rascunho recuperado'},700)}
 else render();
 hist();ready=true;
 // ---- passo atual ----
-const CARDS=[...document.querySelectorAll('section[data-step]')];
-function passo(){const lim=innerHeight*0.45;let cur=CARDS[0];for(const c of CARDS)if(c.getBoundingClientRect().top<lim)cur=c;
-  $('passo').textContent='Passo '+cur.dataset.step+' de 5 · '+cur.dataset.nome}
-addEventListener('scroll',passo,{passive:true});passo();
+function passoAtual(){const N=['Cliente','Gravação','Orçamento','Aceite','Finalização'];
+  const feito=[!!$('c_nome').value.trim(),!!($('tx').value.trim()||items.length),items.length>0,P1.signed];
+  let k=feito.indexOf(false);if(k<0)k=4;$('passo').textContent='Passo '+(k+1)+' de 5 · '+N[k]}
+passoAtual();
+
 }
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
