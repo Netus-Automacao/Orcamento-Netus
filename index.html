@@ -258,7 +258,7 @@ const CAT=[
 // ---- Reajuste automático pelo SINAPI-PR (IBGE/Caixa, custo R$/m² sem desoneração) ----
 // Os preços do CAT acima são os de referência do mês BASE. O fator = custo do mês ATUAL ÷ custo do mês BASE.
 // Este bloco é atualizado todo mês pela tarefa agendada "Reajuste SINAPI-PR": só mudam 'atual', 'custoAtual' e 'aplicadoEm'.
-const REAJUSTE={indice:'SINAPI-PR sem desoneração (IBGE)',base:'2026-10',custoBase:2292.00,atual:'2026-10',custoAtual:2292.00,aplicadoEm:'2026-12-07'};
+const REAJUSTE={indice:'SINAPI-PR sem desoneração (IBGE)',base:'2026-10',custoBase:2292.00,atual:'2026-11',custoAtual:2293.80,aplicadoEm:'2026-12-15'};
 const FATOR=REAJUSTE.custoAtual/REAJUSTE.custoBase;
 CAT.forEach(c=>{c[2]=Math.round(c[2]*FATOR)});
 const BYID=Object.fromEntries(CAT.map(c=>[c[0],c]));
