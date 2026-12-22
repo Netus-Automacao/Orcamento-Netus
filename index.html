@@ -354,39 +354,59 @@ function gInfo(){$('rst').textContent=`🎙 Gravando (nuvem) · ${nOk} parte${nO
 const pickMime=()=>['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'';
 // Cada gravação tem um número (sess): uma parte antiga que termina depois de uma nova gravação começar não abre um segundo gravador.
 let sess=0;
-function chunk(st=stream,id=sess){if(!st)return;const parts=[],mime=pickMime();let me;try{me=mime?new MediaRecorder(st,{mimeType:mime}):new MediaRecorder(st)}catch(e){lg('ERRO MediaRecorder '+e.message);return}mr=me;
-  me.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
-  me.onstop=()=>{const b=new Blob(parts,{type:me.mimeType||mime||'audio/webm'});if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}
+const warn=h=>{$('rst').innerHTML='<b style="color:#d63a3a">⚠ '+h+'</b>'};
+let mrBytes=0,silentWarned=false;
+function chunk(st=stream,id=sess){if(!st)return;const parts=[],mime=pickMime();let me;try{me=mime?new MediaRecorder(st,{mimeType:mime}):new MediaRecorder(st)}catch(e){lg('ERRO MediaRecorder '+e.message);warn('O gravador do celular não abriu ('+esc(e.message)+'). Toque em Parar e depois em Iniciar.');return}mr=me;mrBytes=0;
+  me.ondataavailable=e=>{if(e.data&&e.data.size){parts.push(e.data);if(me===mr)mrBytes+=e.data.size}};
+  me.onerror=e=>{lg('ERRO gravador: '+((e.error&&(e.error.name+' '+e.error.message))||'?'))};
+  me.onstop=()=>{if(me===mr)clearTimeout(ctimer);const b=new Blob(parts,{type:me.mimeType||mime||'audio/webm'});lg('parte '+(nPart+1)+' gravada ('+Math.round(b.size/1024)+' KB)');
+    if(b.size>2000){Q.push({b,n:++nPart,t:0});pump()}else if(on){lg('parte sem áudio · descartada');warn('O microfone não está mandando som. Se houver fone ou caixa Bluetooth conectado, desconecte e toque em Parar e Iniciar.')}
     if(on&&id===sess&&st===stream)chunk(st,id);else{st.getTracks().forEach(t=>t.stop());if(st===stream&&!on)stream=null;if(pendGen&&!on&&!Q.length&&!busy)setTimeout(()=>$('gen').click(),200)}};
-  me.start();chunkAt=Date.now();lg('gravando parte '+(nPart+1));ctimer=setTimeout(()=>{try{me.state==='recording'&&me.stop()}catch(e){}},30000)}
+  // Entrega o áudio a cada 1 s: assim dá para ver se o microfone está mandando som e não se perde a parte se o gravador travar.
+  try{me.start(1000)}catch(e){lg('ERRO ao iniciar gravador '+e.message);warn('O gravador do celular não iniciou ('+esc(e.message)+'). Toque em Parar e depois em Iniciar.');return}
+  chunkAt=Date.now();lg('gravando parte '+(nPart+1));clearTimeout(ctimer);ctimer=setTimeout(()=>{try{me.state!=='inactive'&&me.stop()}catch(e){}},30000)}
+// Vigia da gravação (a cada 5 s): sem som, gravador parado ou parte que não fecha → avisa e corrige sozinho.
+let wdog=null;
+function watch(){if(!on||!GKEY)return;const tr=stream&&stream.getAudioTracks()[0];
+  if(!tr||tr.readyState==='ended'){lg('microfone caiu · reabrindo');clearTimeout(ctimer);if(mr){mr.ondataavailable=null;mr.onstop=null;try{mr.state!=='inactive'&&mr.stop()}catch(e){}}stream=null;startW().then(ok=>{if(!ok)stop()});return}
+  if(!mr||mr.state==='inactive'){lg('gravador estava parado · reiniciando');chunk();return}
+  const age=Date.now()-chunkAt;
+  if(age>8000&&mrBytes===0&&!silentWarned){silentWarned=true;lg('nenhum som em '+Math.round(age/1000)+' s'+(tr.muted?' · microfone mudo':''));warn('O microfone não está mandando som'+(tr.muted?' (o celular deixou o microfone mudo)':'')+'. Feche apps que usam o microfone (WhatsApp, gravador), desconecte o Bluetooth e toque em Parar e Iniciar.')}
+  if(age>40000){lg('parte não fechou · forçando');try{mr.stop()}catch(e){}}}
 async function pump(){if(busy||!Q.length)return;busy=true;busyAt=Date.now();const it=Q[0];gInfo();
   const ext=/mp4/.test(it.b.type)?'m4a':/ogg/.test(it.b.type)?'ogg':'webm';const fd=new FormData();
   fd.append('file',it.b,'parte'+it.n+'.'+ext);fd.append('model','whisper-large-v3-turbo');fd.append('language','pt');fd.append('response_format','json');fd.append('temperature','0');fd.append('prompt',PROMPT);
   try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),90000);let r;try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GKEY},body:fd,signal:ac.signal})}finally{clearTimeout(to)}
     if(r.status===401){Q=[];busy=false;stop();$('rst').innerHTML='<b style="color:#d63a3a">Chave do Groq inválida.</b> Confira em ⚙ Configurações, no fim da página.';return}
-    if(!r.ok)throw new Error('HTTP '+r.status);
+    if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(e){}
+      const e=new Error('HTTP '+r.status+(m?' · '+m.slice(0,120):''));e.st=r.status;throw e}
     const j=await r.json();let t=(j.text||'').trim();lg('parte '+it.n+' ok ('+t.length+' letras)');
     if(t&&!LIXO.test(t)){$('tx').value+=(($('tx').value&&!/\s$/.test($('tx').value))?' ':'')+t;saveTx();$('tx').scrollTop=1e9}
     Q.shift();nOk++}
-  catch(e){it.t++;lg('parte '+it.n+' falhou: '+e.message);if(it.t>=6){Q.shift();$('rst').textContent='Uma parte não foi transcrita (sem internet?). Continuando…'}busy=false;setTimeout(pump,Math.min(20000,2000*it.t));gInfo();return}
+  catch(e){it.t++;lg('parte '+it.n+' falhou: '+e.message);const w=Math.min(20000,2000*it.t);
+    const why=e.st===429?'Limite de uso do Groq atingido':e.st===403?'O Groq recusou a chave (conta bloqueada ou sem permissão)':e.st===400||e.st===404||e.st===413?'O Groq recusou o áudio ('+esc(e.message)+')':e.st?'O Groq respondeu com erro ('+esc(e.message)+')':e.name==='AbortError'?'O envio demorou demais (internet fraca)':'Sem internet ou envio bloqueado ('+esc(e.message)+')';
+    busy=false;if(it.t>=6){Q.shift();warn(why+'. Uma parte foi perdida; continuando.')}else warn(why+'. Tentando de novo em '+Math.round(w/1000)+' s (tentativa '+it.t+' de 6).');
+    setTimeout(pump,w);return}
   busy=false;if(on||Q.length)gInfo();else{$('rst').textContent='✅ Transcrição concluída ('+nOk+' partes).';if(pendGen)setTimeout(()=>$('gen').click(),200)}pump()}
-async function startW(){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
-  catch(e){$('rst').innerHTML='<b style="color:#d63a3a">Não consegui abrir o microfone</b> ('+e.name+').';return false}
-  sess++;if(!Q.length&&!busy){nOk=0;nPart=0}chunk(stream,sess);gInfo();return true}
-function stopW(){clearTimeout(ctimer);try{mr&&mr.state==='recording'&&mr.stop()}catch(e){}if(Q.length||busy)$('rst').textContent='Terminando de transcrever as últimas partes…'}
+async function startW(){if(!window.isSecureContext||!navigator.mediaDevices||!window.MediaRecorder){warn('Este navegador não grava áudio. Abra o link https no Google Chrome.');return false}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){lg('ERRO microfone: '+e.name);$('rst').innerHTML=e.name==='NotAllowedError'?'<b style="color:#d63a3a">Microfone bloqueado.</b> Toque no cadeado ao lado do endereço → Permissões → Microfone → Permitir, e recarregue a página.':'<b style="color:#d63a3a">Não consegui abrir o microfone</b> ('+e.name+'). Feche apps que usam o microfone e tente de novo.';return false}
+  const tr=stream.getAudioTracks()[0];if(tr){lg('microfone: '+(tr.label||'padrão').slice(0,40)+(tr.muted?' · MUDO':''));tr.onmute=()=>lg('microfone ficou mudo');tr.onunmute=()=>lg('microfone voltou');tr.onended=()=>lg('microfone desligou')}
+  sess++;if(!Q.length&&!busy){nOk=0;nPart=0}chunk(stream,sess);if(mr&&mr.state==='recording')gInfo();return true}
+function stopW(){clearTimeout(ctimer);clearInterval(wdog);try{mr&&mr.state!=='inactive'&&mr.stop()}catch(e){}if(Q.length||busy)$('rst').textContent='Terminando de transcrever as últimas partes…'}
 async function start(){unstick();pendGen=false;
   if(!GKEY)return startSR0();
-  lg('botão gravar · modo nuvem');if(!(await startW()))return;
-  on=true;$('rec').classList.add('on');t0=Date.now();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
-  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
+  lg('botão gravar · modo nuvem');silentWarned=false;if(!(await startW()))return;
+  on=true;$('rec').classList.add('on');t0=Date.now();runTick();clearInterval(wdog);wdog=setInterval(watch,5000);wakeOn()}
+// O relógio do botão começa já; a trava de tela vem depois e nunca segura o resto (em alguns celulares ela demora ou não responde).
+function runTick(){clearInterval(tick);const f=()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};f();tick=setInterval(f,1000)}
+function wakeOn(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{wake=w}).catch(e=>lg('tela: '+e.name))}catch(e){}}
 async function startSR0(){lg('botão gravar · '+(navigator.userAgent.match(/(SamsungBrowser|EdgA|OPR|Firefox|Chrome)\/[\d]+/)||['?'])[0]+' · SR '+(SR?'ok':'ausente'));
   if(!window.isSecureContext||location.protocol==='file:'){$('rst').innerHTML='<b style="color:#d63a3a">O microfone só funciona com o app aberto por um link https (ex.: GitHub Pages) no Chrome.</b> Aberto como arquivo ou dentro de outro app, o navegador bloqueia a gravação.';return}
   if(!SR){$('rst').innerHTML='<b style="color:#d63a3a">Este navegador não tem transcrição de voz.</b> Abra o link no Google Chrome do Android.';return}
   $('rst').textContent='Iniciando o microfone…';
-  on=true;startSR();$('rec').classList.add('on');t0=Date.now();
-  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
-  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('rec').querySelector('span').textContent='Parar · '+String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
-function stop(){on=false;try{rec&&rec.stop()}catch(e){}stopW();$('rec').classList.remove('on');$('rec').querySelector('span').textContent='Iniciar gravação';clearInterval(tick);$('interim').textContent='';try{wake&&wake.release()}catch(e){}}
+  on=true;startSR();$('rec').classList.add('on');t0=Date.now();runTick();wakeOn()}
+function stop(){if(on)lg('botão parar');on=false;try{rec&&rec.stop()}catch(e){}stopW();$('rec').classList.remove('on');$('rec').querySelector('span').textContent='Iniciar gravação';clearInterval(tick);$('interim').textContent='';try{wake&&wake.release()}catch(e){}}
 $('rec').onclick=()=>on?stop():start();
 document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
